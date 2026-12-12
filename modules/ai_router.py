@@ -1,16 +1,18 @@
 import streamlit as st
 from google import genai
 from google.genai import types
+from openai import OpenAI
+from anthropic import Anthropic
 
 
-def get_api_key(provider):
+def get_secret_key(provider):
     secrets_map = {
         "Gemini": "GEMINI_API_KEY",
         "OpenAI": "OPENAI_API_KEY",
         "Claude": "ANTHROPIC_API_KEY",
     }
 
-    key_name = secrets_map.get(provider)
+    key_name = secrets_map.get(provider, "")
 
     if not key_name:
         return ""
@@ -21,12 +23,22 @@ def get_api_key(provider):
         return ""
 
 
-def generate_with_gemini(prompt, model="gemini-3.5-flash-lite"):
-    api_key = get_api_key("Gemini")
+def resolve_api_key(provider, api_key=None):
+    key = (api_key or "").strip()
 
-    if not api_key:
-        raise ValueError("Gemini API Key belum diatur.")
+    if not key:
+        key = get_secret_key(provider)
 
+    if not key:
+        raise ValueError(
+            f"API Key {provider} belum tersedia. "
+            "Masukkan API Key terlebih dahulu."
+        )
+
+    return key
+
+
+def generate_with_gemini(prompt, model, api_key):
     client = genai.Client(api_key=api_key)
 
     response = client.models.generate_content(
@@ -41,21 +53,65 @@ def generate_with_gemini(prompt, model="gemini-3.5-flash-lite"):
     return response.text
 
 
-def generate_content(prompt, provider="Gemini", model=None):
+def generate_with_openai(prompt, model, api_key):
+    client = OpenAI(api_key=api_key)
+
+    response = client.responses.create(
+        model=model,
+        input=prompt
+    )
+
+    return response.output_text
+
+
+def generate_with_claude(prompt, model, api_key):
+    client = Anthropic(api_key=api_key)
+
+    response = client.messages.create(
+        model=model,
+        max_tokens=16000,
+        messages=[
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ]
+    )
+
+    return "".join(
+        block.text
+        for block in response.content
+        if block.type == "text"
+    )
+
+
+def generate_content(
+    prompt,
+    provider="Gemini",
+    model=None,
+    api_key=None
+):
+    key = resolve_api_key(provider, api_key)
+
+    if not model:
+        raise ValueError("Nama model belum diisi.")
+
     if provider == "Gemini":
         return generate_with_gemini(
-            prompt,
-            model or "gemini-3.5-flash-lite"
+            prompt, model, key
         )
 
-    if provider == "OpenAI":
-        raise NotImplementedError(
-            "Integrasi OpenAI akan diaktifkan pada tahap berikutnya."
+    elif provider == "OpenAI":
+        return generate_with_openai(
+            prompt, model, key
         )
 
-    if provider == "Claude":
-        raise NotImplementedError(
-            "Integrasi Claude akan diaktifkan pada tahap berikutnya."
+    elif provider == "Claude":
+        return generate_with_claude(
+            prompt, model, key
         )
 
-    raise ValueError("Penyedia AI tidak dikenal.")
+    else:
+        raise ValueError(
+            "Penyedia AI tidak dikenal."
+    )
