@@ -57,24 +57,24 @@ def extract_json(text):
         text = text[start:end+1]
     return json.loads(text)
 
+from modules.ai_router import generate_content
+
 def ask_gemini(prompt):
-    client = get_client()
-    if client is None:
-        st.error("Masukkan Gemini API Key di sidebar atau tambahkan GEMINI_API_KEY di Streamlit Secrets.")
-        return None
     try:
-        response = client.models.generate_content(
-            model=model.strip(),
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=0.8,
-                response_mime_type="application/json"
-            )
+        response = generate_content(
+            prompt=prompt,
+            provider="Gemini",
+            model=model.strip()
         )
-        return extract_json(response.text or "")
+
+        return extract_json(response or "")
+
     except Exception as e:
-        st.error(f"Gagal menghubungi Gemini: {e}")
-        st.info("Periksa API key, akses model, kuota, dan status Free Tier pada Google AI Studio.")
+        st.error(f"Gagal menghubungi AI: {e}")
+        st.info(
+            "Periksa API key, akses model, kuota, "
+            "dan pengaturan Streamlit Secrets."
+        )
         return None
 
 def build_prompt(topic, category, angle, duration, scenes, visual_style, aspect):
