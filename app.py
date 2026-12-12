@@ -807,11 +807,13 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
         st.subheader("🎬 Google Flow Video Prompts")
         st.info("Setiap prompt dibuat mandiri. Identitas visual, karakter, dan lokasi dikunci untuk seluruh klip.")
         bible = safe_dict(data.get("visual_bible"))
-    # Clean common model-generated noise before locking the visual bible.
-    for _key in ("location", "time_of_day", "background", "lighting", "color_palette", "visual_style"):
-        if isinstance(bible.get(_key), str):
-            bible[_key] = re.sub(r"\b2rina-style\b", "minimalist", bible[_key], flags=re.I)
-            bible[_key] = re.sub(r"\s+", " ", bible[_key]).strip()
+
+        # Clean common model-generated noise before displaying the visual bible.
+        for _key in ("location", "time_of_day", "background", "lighting", "color_palette", "visual_style"):
+            if isinstance(bible.get(_key), str):
+                bible[_key] = re.sub(r"\b2rina-style\b", "minimalist", bible[_key], flags=re.I)
+                bible[_key] = re.sub(r"\s+", " ", bible[_key]).strip()
+
         with st.expander("🎨 Visual Bible — Acuan Konsistensi Semua Adegan", expanded=True):
             st.markdown(f"**Gaya visual:** {bible.get('visual_style', 'Animasi 2D minimalis')}")
             st.markdown(f"**Lokasi tetap:** {bible.get('location', '-')}")
@@ -823,6 +825,7 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
             st.write("Satu waktu dan pencahayaan tetap, peta furnitur tetap, arah kamera tidak dibalik, serta posisi karakter berlanjut secara logis antarscene.")
             for rule in safe_list(bible.get("continuity_rules")):
                 st.write(f"• {rule}")
+
         validation = safe_dict(data.get("production_validation"))
         st.markdown("### ✅ Production Validator")
         checks = [
@@ -836,14 +839,18 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
         for warning in safe_list(validation.get("warnings")):
             st.warning(warning)
         st.caption("Validator memeriksa struktur prompt. Hasil visual akhir tetap perlu diuji di Google Flow.")
-        for scene in scenes_data:
-            with st.expander(f"Google Flow — Scene {scene.get('scene')}"):
+
+        # Scene numbers are normalized in prepare_production, so widget keys are unique.
+        for index, scene in enumerate(scenes_data, start=1):
+            scene = safe_dict(scene)
+            scene_number = scene.get("scene", index)
+            with st.expander(f"Google Flow — Scene {scene_number}"):
                 st.write(f"Durasi: {scene.get('duration_text', '-')}")
                 with st.expander("📍 Scene Spatial Anchor"):
                     st.write(scene.get("continuity_anchor", "Belum tersedia."))
                 st.text_area(
                     "Video Prompt", scene.get("video_prompt", ""),
-                    height=300, key=f"video_{scene.get('scene')}"
+                    height=300, key=f"video_prompt_scene_{index}"
                 )
 
     # 9. CAPTION
