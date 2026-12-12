@@ -15,7 +15,17 @@ st.set_page_config(
     layout="wide"
 )
 
-MODEL = "gemini-3.5-flash-lite"
+MODEL_DEFAULTS = {
+    "Gemini": "gemini-3.5-flash-lite",
+    "OpenAI": "gpt-6-luna",
+    "Claude": "claude-haiku-5-5"
+}
+
+KEY_LABELS = {
+    "Gemini": "Gemini API Key",
+    "OpenAI": "OpenAI API Key",
+    "Claude": "Anthropic API Key"
+}
 
 
 # =====================================================
@@ -94,28 +104,40 @@ with st.sidebar:
 
     st.header("⚙️ Pengaturan Studio")
 
-    st.subheader("AI Provider")
+    st.subheader("🤖 AI Provider")
 
     provider = st.selectbox(
         "Pilih AI",
-        ["Gemini"],
-        help="OpenAI dan Claude akan tersedia setelah integrasi selesai."
+        ["Gemini", "OpenAI", "Claude"]
     )
 
     api_key = st.text_input(
-        "Gemini API Key",
+        KEY_LABELS[provider],
         type="password",
-        help="API key tidak akan ditampilkan."
+        help="API Key tidak akan ditampilkan."
     )
 
     model = st.text_input(
-        "Model Gemini",
-        value=MODEL
+        "Nama Model",
+        value=MODEL_DEFAULTS[provider],
+        help="Nama model dapat diganti jika diperlukan."
+    )
+
+    if provider == "Gemini":
+        st.caption("Provider: Google Gemini API")
+    elif provider == "OpenAI":
+        st.caption("Provider: OpenAI API")
+    else:
+        st.caption("Provider: Anthropic Claude API")
+
+    st.info(
+        "Jika API Key belum tersedia, provider tersebut "
+        "belum bisa digunakan. Kamu tetap bisa memakai Gemini."
     )
 
     st.caption(
-        "API key bisa dimasukkan di sini atau disimpan "
-        "di Streamlit Secrets."
+        "API Key dapat dimasukkan di sini atau disimpan "
+        "melalui Streamlit Secrets."
     )
 
     st.divider()
@@ -229,7 +251,8 @@ def extract_json(text):
     text = re.sub(
         r"^```(?:json)?\s*",
         "",
-        text
+        text,
+        flags=re.IGNORECASE
     )
 
     text = re.sub(
@@ -264,13 +287,22 @@ def ask_ai(prompt):
 
         return extract_json(response or "")
 
+    except json.JSONDecodeError:
+
+        st.error(
+            "AI menghasilkan jawaban yang bukan JSON valid. "
+            "Coba generate ulang."
+        )
+
+        return None
+
     except Exception as e:
 
-        st.error(f"Gagal menghubungi AI: {e}")
+        st.error(f"Gagal menghubungi {provider}: {e}")
 
         st.info(
-            "Periksa API key, nama model, kuota API, "
-            "dan konfigurasi Streamlit Secrets."
+            "Periksa API Key, nama model, saldo atau kuota API, "
+            "dan konfigurasi Streamlit."
         )
 
         return None
@@ -521,6 +553,12 @@ if st.button(
             "Masukkan ide konten terlebih dahulu."
         )
 
+    elif not model.strip():
+
+        st.warning(
+            "Nama model AI belum diisi."
+        )
+
     else:
 
         prompt = build_prompt(
@@ -534,7 +572,7 @@ if st.button(
         )
 
         with st.spinner(
-            "AI sedang membuat paket produksi..."
+            f"{provider} sedang membuat paket produksi..."
         ):
 
             data = ask_ai(prompt)
@@ -806,33 +844,38 @@ with st.expander("📌 Panduan penggunaan"):
 
     Masukkan topik video.
 
-    **2. Generate**
+    **2. Pilih AI**
+
+    Pilih Gemini, OpenAI, atau Claude.
+    Masukkan API Key provider yang tersedia.
+
+    **3. Generate**
 
     AI membuat naskah, karakter dan storyboard.
 
-    **3. Character Studio**
+    **4. Character Studio**
 
     Periksa desain karakter agar konsisten.
 
-    **4. Image Prompt**
+    **5. Image Prompt**
 
     Gunakan prompt untuk membuat gambar karakter
     dan adegan.
 
-    **5. Google Flow**
+    **6. Google Flow**
 
     Gunakan gambar sebagai referensi dan masukkan
     video prompt untuk membuat animasi.
 
-    **6. Voice-over**
+    **7. Voice-over**
 
     Gunakan narasi untuk membuat suara AI.
 
-    **7. CapCut**
+    **8. CapCut**
 
     Gabungkan klip, suara, musik dan subtitle.
 
-    **8. Publish**
+    **9. Publish**
 
     Upload hasil akhir ke YouTube, TikTok atau Reels.
 
