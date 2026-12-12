@@ -6,7 +6,7 @@ from modules.ai_router import generate_content
 
 
 # =====================================================
-# KONFIGURASI APLIKASI
+# CONFIGURATION
 # =====================================================
 
 st.set_page_config(
@@ -29,22 +29,22 @@ KEY_LABELS = {
 
 
 # =====================================================
-# CUSTOM CSS
+# CSS
 # =====================================================
 
 st.markdown("""
 <style>
 .block-container {
     padding-top: 1.5rem;
-    max-width: 1250px;
+    max-width: 1300px;
 }
 
 .hero {
-    padding: 28px;
+    padding: 30px;
     border-radius: 18px;
     background: linear-gradient(120deg,#101b35,#263d67);
     color: white;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
 }
 
 .hero h1 {
@@ -57,15 +57,20 @@ st.markdown("""
     margin-top: 8px;
 }
 
-.section-title {
-    font-size: 1.35rem;
-    font-weight: 700;
-    margin-top: 15px;
+.metric-card {
+    padding: 18px;
+    border-radius: 14px;
+    background: rgba(120,130,150,.10);
+    margin-bottom: 10px;
 }
 
 .small-note {
     font-size: .85rem;
     color: #888;
+}
+
+.stProgress {
+    margin-bottom: 12px;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -81,8 +86,7 @@ st.markdown("""
     <p>
     Complete AI Animation Production Studio
     <br>
-    Create scripts, characters, storyboards,
-    image prompts and Google Flow video prompts.
+    Viral Hook Engine · Script Analyzer · Character Lock · Motion Director
     </p>
 </div>
 """, unsafe_allow_html=True)
@@ -113,32 +117,15 @@ with st.sidebar:
 
     api_key = st.text_input(
         KEY_LABELS[provider],
-        type="password",
-        help="API Key tidak akan ditampilkan."
+        type="password"
     )
 
     model = st.text_input(
         "Nama Model",
-        value=MODEL_DEFAULTS[provider],
-        help="Nama model dapat diganti jika diperlukan."
+        value=MODEL_DEFAULTS[provider]
     )
 
-    if provider == "Gemini":
-        st.caption("Provider: Google Gemini API")
-    elif provider == "OpenAI":
-        st.caption("Provider: OpenAI API")
-    else:
-        st.caption("Provider: Anthropic Claude API")
-
-    st.info(
-        "Jika API Key belum tersedia, provider tersebut "
-        "belum bisa digunakan. Kamu tetap bisa memakai Gemini."
-    )
-
-    st.caption(
-        "API Key dapat dimasukkan di sini atau disimpan "
-        "melalui Streamlit Secrets."
-    )
+    st.caption(f"Provider aktif: {provider}")
 
     st.divider()
 
@@ -194,7 +181,6 @@ with st.sidebar:
     }
 
     if duration_mode == "Atur sendiri":
-
         duration_seconds = st.number_input(
             "Durasi (detik)",
             min_value=15,
@@ -202,12 +188,11 @@ with st.sidebar:
             value=60,
             step=15
         )
-
     else:
         duration_seconds = duration_options[duration_mode]
 
     st.caption(
-        f"Target durasi: {duration_seconds // 60} menit "
+        f"Target: {duration_seconds // 60} menit "
         f"{duration_seconds % 60} detik"
     )
 
@@ -221,19 +206,18 @@ with st.sidebar:
     )
 
     st.caption(
-        "Untuk video panjang, produksi sebaiknya dibagi "
-        "menjadi beberapa bagian."
+        "Untuk video panjang, produksi sebaiknya dibagi menjadi beberapa bagian."
     )
 
 
 # =====================================================
-# HELPER FUNCTIONS
+# HELPERS
 # =====================================================
 
 def seconds_to_text(seconds):
 
-    minutes = seconds // 60
-    remaining = seconds % 60
+    minutes = int(seconds) // 60
+    remaining = int(seconds) % 60
 
     if minutes == 0:
         return f"{remaining} detik"
@@ -255,11 +239,7 @@ def extract_json(text):
         flags=re.IGNORECASE
     )
 
-    text = re.sub(
-        r"\s*```$",
-        "",
-        text
-    )
+    text = re.sub(r"\s*```$", "", text)
 
     start = text.find("{")
     end = text.rfind("}")
@@ -268,6 +248,111 @@ def extract_json(text):
         text = text[start:end + 1]
 
     return json.loads(text)
+
+
+def safe_list(value):
+    return value if isinstance(value, list) else []
+
+
+def safe_dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def score_value(value):
+
+    try:
+        return max(0, min(100, int(value)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def timestamp(seconds):
+
+    seconds = int(seconds)
+    minutes = seconds // 60
+    remaining = seconds % 60
+
+    return f"{minutes:02d}:{remaining:02d}"
+
+
+def prepare_production(data, duration):
+
+    data = safe_dict(data)
+
+    data.setdefault("hook", "")
+    data.setdefault("narration", "")
+    data.setdefault("characters", [])
+    data.setdefault("scenes", [])
+    data.setdefault("hashtags", [])
+    data.setdefault("caption", "")
+
+    scenes_data = safe_list(data["scenes"])
+
+    # Character identity lock
+    characters = safe_list(data["characters"])
+
+    for character in characters:
+
+        character = safe_dict(character)
+
+        identity = "\n".join([
+            str(character.get("description", "")),
+            str(character.get("visual_identity", "")),
+            str(character.get("clothing", ""))
+        ])
+
+        character["locked_identity"] = identity.strip()
+
+    # Scene preparation
+    for index, scene in enumerate(scenes_data):
+
+        scene = safe_dict(scene)
+
+        scene.setdefault("scene", index + 1)
+        scene.setdefault("duration_seconds", 0)
+        scene.setdefault("voiceover", "")
+        scene.setdefault("visual", "")
+        scene.setdefault("character_action", "")
+        scene.setdefault("facial_expression", "")
+        scene.setdefault("camera_movement", "")
+        scene.setdefault("image_prompt", "")
+        scene.setdefault("video_prompt", "")
+
+        scene.setdefault("motion_director", {})
+        scene.setdefault("continuity_notes", "")
+
+        scene["scene"] = index + 1
+
+        scene["start_time"] = timestamp(
+            sum(
+                int(safe_dict(s).get("duration_seconds", 0) or 0)
+                for s in scenes_data[:index]
+            )
+        )
+
+        scene["end_time"] = timestamp(
+            sum(
+                int(safe_dict(s).get("duration_seconds", 0) or 0)
+                for s in scenes_data[:index + 1]
+            )
+        )
+
+        scene["duration_text"] = seconds_to_text(
+            scene.get("duration_seconds", 0) or 0
+        )
+
+    data["characters"] = characters
+    data["scenes"] = scenes_data
+
+    data.setdefault("hook_options", [])
+    data.setdefault("selected_hook", data["hook"])
+
+    data.setdefault("quality_analysis", {})
+    data.setdefault("production_notes", [])
+
+    data["target_duration_seconds"] = duration
+
+    return data
 
 
 # =====================================================
@@ -285,13 +370,17 @@ def ask_ai(prompt):
             api_key=api_key
         )
 
-        return extract_json(response or "")
+        result = extract_json(response or "")
+
+        if not isinstance(result, dict):
+            raise ValueError("Format hasil AI tidak sesuai.")
+
+        return result
 
     except json.JSONDecodeError:
 
         st.error(
-            "AI menghasilkan jawaban yang bukan JSON valid. "
-            "Coba generate ulang."
+            "AI menghasilkan JSON yang tidak valid. Coba generate ulang."
         )
 
         return None
@@ -301,15 +390,14 @@ def ask_ai(prompt):
         st.error(f"Gagal menghubungi {provider}: {e}")
 
         st.info(
-            "Periksa API Key, nama model, saldo atau kuota API, "
-            "dan konfigurasi Streamlit."
+            "Periksa API Key, nama model, kuota API, dan konfigurasi."
         )
 
         return None
 
 
 # =====================================================
-# PROMPT GENERATOR
+# MASTER PRODUCTION PROMPT
 # =====================================================
 
 def build_prompt(
@@ -325,103 +413,180 @@ def build_prompt(
     duration_text = seconds_to_text(duration)
 
     return f"""
-Kamu adalah sutradara animasi profesional,
-penulis skenario, storyboard artist,
-dan ahli produksi video AI.
+You are an expert animation film director,
+viral short-form content strategist,
+professional screenwriter, storyboard artist,
+character designer, and AI video prompt engineer.
 
-TUGAS:
-Buat paket produksi video lengkap dan orisinal.
+Create a complete professional animation production package.
 
-TOPIK:
+TOPIC:
 {topic}
 
-KATEGORI:
+CATEGORY:
 {category}
 
-GAYA PENYAMPAIAN:
+STORYTELLING STYLE:
 {angle}
 
-DURASI TARGET:
+TARGET DURATION:
 {duration_text}
 
-JUMLAH ADEGAN:
+EXACT SCENE COUNT:
 {scenes}
 
-GAYA VISUAL:
+VISUAL STYLE:
 {visual_style}
 
-FORMAT:
+VIDEO FORMAT:
 {aspect}
 
 
-ATURAN NASKAH:
+================================================
+FEATURE 1: VIRAL HOOK ENGINE
+================================================
 
-1. Gunakan bahasa Indonesia natural.
-2. Jangan menggunakan kalimat kaku.
-3. Buat hook kuat dalam 1-3 detik pertama.
-4. Bangun rasa penasaran secara bertahap.
-5. Setiap adegan harus memiliki fungsi cerita.
-6. Hindari pengulangan informasi.
-7. Akhiri dengan ending yang berkesan.
-8. Jika relevan, tambahkan pertanyaan untuk komentar.
-9. Jangan membuat klaim ilmiah yang tidak berdasar.
-10. Sesuaikan panjang narasi dengan durasi target.
+Generate exactly 5 different hook alternatives.
 
+Each hook must use a different psychological approach:
 
-ATURAN KARAKTER:
+1. Curiosity gap.
+2. Unexpected fact or contradiction.
+3. Relatable everyday experience.
+4. Emotional trigger.
+5. Challenging question.
 
-1. Buat deskripsi karakter sedetail mungkin.
-2. Tentukan usia visual karakter.
-3. Tentukan bentuk wajah dan rambut.
-4. Tentukan pakaian.
-5. Tentukan warna pakaian.
-6. Tentukan proporsi tubuh.
-7. Tentukan ciri khas karakter.
-8. Pertahankan desain yang sama di seluruh adegan.
+For every hook provide:
 
+- text
+- technique
+- score from 0 to 100
+- reason
 
-ATURAN STORYBOARD:
+Choose the strongest hook as selected_hook.
 
-1. Setiap adegan memiliki aksi visual yang jelas.
-2. Hindari karakter diam terlalu lama.
-3. Gunakan gerakan tubuh yang natural.
-4. Tambahkan ekspresi wajah.
-5. Tambahkan gerakan tangan jika diperlukan.
-6. Jaga konsistensi lokasi.
-7. Jaga konsistensi waktu dan pencahayaan.
-8. Setiap adegan harus berhubungan dengan narasi.
+The hook must be short, natural, and suitable
+for the first 1-3 seconds.
+
+Do not promise that any hook will go viral.
+Scores represent editorial estimates, not actual platform predictions.
 
 
-ATURAN IMAGE PROMPT:
+================================================
+FEATURE 2: SCRIPT QUALITY ANALYZER
+================================================
 
-1. Gunakan bahasa Inggris.
-2. Jelaskan karakter secara detail.
-3. Jelaskan latar belakang.
-4. Jelaskan pencahayaan.
-5. Jelaskan komposisi kamera.
-6. Pertahankan desain karakter.
-7. Jangan menambahkan teks atau subtitle.
+Analyze the completed narration.
+
+Provide scores from 0 to 100 for:
+
+- hook_strength
+- curiosity
+- emotional_connection
+- storytelling
+- pacing
+- clarity
+- ending_strength
+
+Calculate overall_score as a reasonable weighted
+assessment of the above dimensions.
+
+Also provide:
+
+- strengths: list of strengths
+- weaknesses: list of weaknesses
+- improvements: specific improvement suggestions
+- retention_risks: parts where viewers may lose interest
+- recommended_revision: improved narration if necessary
+
+Do not invent scientific facts.
+Do not claim the scores predict actual views.
 
 
-ATURAN VIDEO PROMPT GOOGLE FLOW:
+================================================
+FEATURE 3: CHARACTER CONSISTENCY LOCK
+================================================
 
-Gunakan bahasa Inggris.
+Create detailed character identities.
 
-Setiap video prompt wajib menjelaskan:
+For every character define:
 
-- Character movement.
-- Facial expression.
-- Body movement.
-- Hand movement.
-- Camera movement.
-- Camera angle.
-- Lighting.
-- Environment.
-- Atmosphere.
-- Motion continuity.
-- Clip duration.
+- name
+- age_visual
+- description
+- face_shape
+- hairstyle
+- eye_details
+- body_proportions
+- clothing
+- clothing_colors
+- accessories
+- visual_identity
+- personality
 
-Tambahkan instruksi:
+Create a detailed locked_identity in English.
+
+This identity must remain identical in every scene.
+
+Every image_prompt and video_prompt must include
+the relevant character identity.
+
+Do not randomly change:
+
+- Face
+- Hairstyle
+- Clothing
+- Body proportions
+- Accessories
+- Color palette
+
+If multiple characters exist, distinguish their identities clearly.
+
+
+================================================
+FEATURE 4: SCENE MOTION DIRECTOR
+================================================
+
+Each scene must contain professional motion direction.
+
+For every scene define:
+
+- movement_type
+- body_movement
+- hand_movement
+- facial_animation
+- camera_angle
+- camera_movement
+- camera_speed
+- background_motion
+- lighting
+- transition_in
+- transition_out
+- continuity_notes
+
+Movement must feel natural and physically possible.
+
+Avoid static scenes.
+
+Do not use excessive camera movement.
+
+Maintain continuity between adjacent scenes.
+
+Every video prompt must explain:
+
+1. Character movement.
+2. Facial expression.
+3. Body movement.
+4. Hand movement.
+5. Camera movement.
+6. Camera angle.
+7. Lighting.
+8. Environment.
+9. Atmosphere.
+10. Motion continuity.
+11. Clip duration.
+
+Add this instruction to every video prompt:
 
 "Preserve the exact original character design,
 face, hairstyle, clothing, body proportions,
@@ -430,41 +595,137 @@ Avoid facial distortion, extra fingers,
 body deformation, flickering, or sudden scene changes."
 
 
-ATURAN DURASI:
+================================================
+STORY AND NARRATION RULES
+================================================
 
-- Total durasi narasi harus mendekati target.
-- Bagi narasi secara proporsional ke setiap adegan.
-- Jangan membuat semua adegan memiliki durasi yang sama
-  jika kebutuhan cerita berbeda.
-- Pastikan urutan waktu tidak bertabrakan.
-- Jangan memotong kalimat narasi di tengah adegan.
+1. Write natural Indonesian.
+2. Create a strong opening.
+3. Build curiosity gradually.
+4. Every scene must advance the story.
+5. Avoid repetitive information.
+6. Use a memorable ending.
+7. Include a comment question when appropriate.
+8. Do not make unsupported scientific claims.
+9. Narration must fit the target duration.
+10. Divide narration naturally between scenes.
+11. Do not cut sentences in the middle.
+12. Each scene must have a clear visual purpose.
+
+Estimate narration duration using natural Indonesian
+voice-over pacing.
+
+Total scene durations must add up to approximately
+{duration} seconds.
+
+The number of scenes must be exactly {scenes}.
 
 
-FORMAT OUTPUT:
+================================================
+IMAGE PROMPT RULES
+================================================
 
-Keluarkan JSON valid tanpa markdown.
+Write image prompts in English.
 
-Struktur:
+Include:
+
+- Exact locked character identity.
+- Location.
+- Background details.
+- Lighting.
+- Composition.
+- Camera angle.
+- Visual style.
+- Aspect ratio.
+
+Do not include text, subtitles, watermarks,
+or random additional characters.
+
+
+================================================
+GOOGLE FLOW VIDEO PROMPT RULES
+================================================
+
+Write video prompts in English.
+
+Prompts must be self-contained.
+
+Each prompt must describe one coherent clip.
+
+Specify duration and action.
+
+Preserve the exact character identity.
+
+Include motion continuity and camera direction.
+
+Do not rely on instructions from previous prompts.
+
+
+================================================
+OUTPUT FORMAT
+================================================
+
+Return valid JSON only.
+No markdown.
+No text outside JSON.
+
+Use exactly this structure:
 
 {{
     "title": "",
     "hook": "",
+    "selected_hook": "",
     "category": "",
     "duration": "{duration_text}",
     "caption": "",
     "hashtags": [],
 
+    "hook_options": [
+        {{
+            "text": "",
+            "technique": "",
+            "score": 0,
+            "reason": ""
+        }}
+    ],
+
+    "quality_analysis": {{
+        "overall_score": 0,
+        "hook_strength": 0,
+        "curiosity": 0,
+        "emotional_connection": 0,
+        "storytelling": 0,
+        "pacing": 0,
+        "clarity": 0,
+        "ending_strength": 0,
+        "strengths": [],
+        "weaknesses": [],
+        "improvements": [],
+        "retention_risks": [],
+        "recommended_revision": ""
+    }},
+
     "characters": [
         {{
             "name": "",
+            "age_visual": "",
             "description": "",
-            "visual_identity": "",
+            "face_shape": "",
+            "hairstyle": "",
+            "eye_details": "",
+            "body_proportions": "",
             "clothing": "",
-            "personality": ""
+            "clothing_colors": "",
+            "accessories": "",
+            "visual_identity": "",
+            "personality": "",
+            "locked_identity": ""
         }}
     ],
 
     "narration": "",
+
+    "production_notes": [],
 
     "scenes": [
         {{
@@ -477,20 +738,38 @@ Struktur:
             "facial_expression": "",
             "camera_movement": "",
             "image_prompt": "",
-            "video_prompt": ""
+            "video_prompt": "",
+
+            "motion_director": {{
+                "movement_type": "",
+                "body_movement": "",
+                "hand_movement": "",
+                "facial_animation": "",
+                "camera_angle": "",
+                "camera_movement": "",
+                "camera_speed": "",
+                "background_motion": "",
+                "lighting": "",
+                "transition_in": "",
+                "transition_out": ""
+            }},
+
+            "continuity_notes": ""
         }}
     ]
 }}
 
-Jumlah adegan HARUS tepat {scenes}.
-
-Pastikan seluruh isi JSON valid.
-Jangan menambahkan teks di luar JSON.
+Important:
+- Exactly 5 hook_options.
+- Exactly {scenes} scenes.
+- All required keys must exist.
+- Keep JSON valid.
+- Use empty strings rather than omitting required fields.
 """
 
 
 # =====================================================
-# MAIN INPUT
+# INPUT
 # =====================================================
 
 st.subheader("1. 💡 Ide Konten")
@@ -536,7 +815,7 @@ angle = st.selectbox(
 
 
 # =====================================================
-# GENERATE BUTTON
+# GENERATE
 # =====================================================
 
 st.divider()
@@ -549,15 +828,11 @@ if st.button(
 
     if not topic.strip():
 
-        st.warning(
-            "Masukkan ide konten terlebih dahulu."
-        )
+        st.warning("Masukkan ide konten terlebih dahulu.")
 
     elif not model.strip():
 
-        st.warning(
-            "Nama model AI belum diisi."
-        )
+        st.warning("Nama model AI belum diisi.")
 
     else:
 
@@ -572,14 +847,19 @@ if st.button(
         )
 
         with st.spinner(
-            f"{provider} sedang membuat paket produksi..."
+            f"{provider} sedang membuat paket produksi lengkap..."
         ):
 
-            data = ask_ai(prompt)
+            result = ask_ai(prompt)
 
-        if data:
+        if result:
 
-            st.session_state.production = data
+            result = prepare_production(
+                result,
+                duration_seconds
+            )
+
+            st.session_state.production = result
 
             st.success(
                 "Paket produksi berhasil dibuat!"
@@ -589,7 +869,7 @@ if st.button(
 
 
 # =====================================================
-# DISPLAY RESULT
+# DISPLAY
 # =====================================================
 
 data = st.session_state.production
@@ -600,110 +880,316 @@ if data:
 
     st.subheader("2. 🎬 Hasil Produksi")
 
-    st.title(
-        data.get("title", "Hasil Produksi")
-    )
+    st.title(data.get("title", "Hasil Produksi"))
 
     st.info(
-        f"Durasi target: {data.get('duration', '-')}"
+        f"Target durasi: {data.get('duration', '-')}"
+    )
+
+    scenes_data = safe_list(data.get("scenes"))
+    hooks_data = safe_list(data.get("hook_options"))
+    characters_data = safe_list(data.get("characters"))
+
+    quality = safe_dict(data.get("quality_analysis"))
+
+    overall = score_value(
+        quality.get("overall_score", 0)
+    )
+
+    # TOP METRICS
+
+    c1, c2, c3, c4 = st.columns(4)
+
+    c1.metric(
+        "Script Quality",
+        f"{overall}/100"
+    )
+
+    c2.metric(
+        "Jumlah Hook",
+        len(hooks_data)
+    )
+
+    c3.metric(
+        "Jumlah Karakter",
+        len(characters_data)
+    )
+
+    c4.metric(
+        "Jumlah Adegan",
+        len(scenes_data)
     )
 
     tabs = st.tabs([
+        "🚀 Viral Hook",
+        "📊 Script Analyzer",
         "📝 Naskah",
-        "🧍 Karakter",
+        "🔒 Character Lock",
         "🎞️ Storyboard",
-        "🖼️ Prompt Gambar",
-        "🎥 Prompt Video",
+        "🎥 Motion Director",
+        "🖼️ Image Prompts",
+        "🎬 Google Flow",
         "📲 Caption",
         "📦 Export"
     ])
 
 
     # =================================================
-    # SCRIPT
+    # TAB 1: VIRAL HOOK
     # =================================================
 
     with tabs[0]:
 
-        st.markdown("### 🎣 Hook")
+        st.subheader("🚀 Viral Hook Engine")
 
-        st.write(
+        st.caption(
+            "Skor merupakan estimasi editorial, bukan jaminan viral."
+        )
+
+        selected_hook = data.get(
+            "selected_hook",
             data.get("hook", "")
         )
+
+        st.success("🏆 Rekomendasi Hook Terbaik")
+
+        st.markdown(f"### {selected_hook}")
+
+        for index, hook in enumerate(hooks_data):
+
+            hook = safe_dict(hook)
+
+            with st.expander(
+                f"Hook {index + 1} — "
+                f"{hook.get('technique', 'Strategi hook')}"
+            ):
+
+                st.write(hook.get("text", ""))
+
+                score = score_value(
+                    hook.get("score", 0)
+                )
+
+                st.metric(
+                    "Hook Score",
+                    f"{score}/100"
+                )
+
+                st.progress(score / 100)
+
+                st.write(
+                    hook.get("reason", "")
+                )
+
+        if st.button("Gunakan hook rekomendasi"):
+
+            data["hook"] = selected_hook
+            data["selected_hook"] = selected_hook
+
+            st.session_state.production = data
+
+            st.success("Hook utama diperbarui.")
+
+
+    # =================================================
+    # TAB 2: SCRIPT ANALYZER
+    # =================================================
+
+    with tabs[1]:
+
+        st.subheader("📊 Script Quality Analyzer")
+
+        st.metric(
+            "Overall Quality Score",
+            f"{overall}/100"
+        )
+
+        st.progress(overall / 100)
+
+        metrics = [
+            ("Hook Strength", "hook_strength"),
+            ("Curiosity", "curiosity"),
+            ("Emotional Connection", "emotional_connection"),
+            ("Storytelling", "storytelling"),
+            ("Pacing", "pacing"),
+            ("Clarity", "clarity"),
+            ("Ending Strength", "ending_strength")
+        ]
+
+        for label, key in metrics:
+
+            score = score_value(
+                quality.get(key, 0)
+            )
+
+            st.write(f"**{label}: {score}/100**")
+
+            st.progress(score / 100)
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.markdown("### ✅ Kekuatan")
+
+            for item in safe_list(
+                quality.get("strengths")
+            ):
+                st.write(f"• {item}")
+
+            st.markdown("### ⚠️ Kelemahan")
+
+            for item in safe_list(
+                quality.get("weaknesses")
+            ):
+                st.write(f"• {item}")
+
+        with col2:
+
+            st.markdown("### 💡 Saran Perbaikan")
+
+            for item in safe_list(
+                quality.get("improvements")
+            ):
+                st.write(f"• {item}")
+
+            st.markdown("### 📉 Risiko Retensi")
+
+            for item in safe_list(
+                quality.get("retention_risks")
+            ):
+                st.write(f"• {item}")
+
+        st.divider()
+
+        st.markdown("### ✍️ Rekomendasi Revisi")
+
+        st.text_area(
+            "Naskah hasil rekomendasi AI",
+            quality.get("recommended_revision", ""),
+            height=250,
+            key="recommended_revision_display"
+        )
+
+
+    # =================================================
+    # TAB 3: SCRIPT
+    # =================================================
+
+    with tabs[2]:
+
+        st.subheader("📝 Naskah Produksi")
+
+        st.markdown("### 🎣 Hook")
+
+        st.write(data.get("hook", ""))
 
         st.markdown("### 🎙️ Narasi Lengkap")
 
         st.text_area(
             "Voice-over",
             data.get("narration", ""),
-            height=350
+            height=350,
+            key="narration_display"
         )
 
 
     # =================================================
-    # CHARACTERS
+    # TAB 4: CHARACTER LOCK
     # =================================================
 
-    with tabs[1]:
+    with tabs[3]:
 
-        st.markdown("### 🧍 Character Studio")
+        st.subheader("🔒 Character Consistency Lock")
 
-        for character in data.get("characters", []):
+        st.info(
+            "Identitas visual ini menjadi acuan karakter "
+            "untuk seluruh adegan."
+        )
+
+        for character in characters_data:
+
+            character = safe_dict(character)
 
             with st.expander(
-                character.get("name", "Karakter"),
+                f"🔐 {character.get('name', 'Karakter')}",
                 expanded=True
             ):
 
-                st.write(
-                    character.get("description", "")
-                )
-
-                st.markdown("**Visual Identity**")
+                st.markdown("### Visual Identity")
 
                 st.write(
                     character.get("visual_identity", "")
                 )
 
-                st.markdown("**Clothing**")
+                st.markdown("### Locked Identity")
 
-                st.write(
-                    character.get("clothing", "")
+                st.text_area(
+                    "Identitas karakter terkunci",
+                    character.get("locked_identity", ""),
+                    height=180,
+                    key=f"locked_{character.get('name', 'character')}"
                 )
 
-                st.markdown("**Personality**")
+                details = [
+                    ("Usia visual", "age_visual"),
+                    ("Deskripsi", "description"),
+                    ("Bentuk wajah", "face_shape"),
+                    ("Rambut", "hairstyle"),
+                    ("Mata", "eye_details"),
+                    ("Proporsi tubuh", "body_proportions"),
+                    ("Pakaian", "clothing"),
+                    ("Warna pakaian", "clothing_colors"),
+                    ("Aksesori", "accessories"),
+                    ("Kepribadian", "personality")
+                ]
 
-                st.write(
-                    character.get("personality", "")
-                )
+                for label, key in details:
+
+                    st.markdown(f"**{label}**")
+
+                    st.write(character.get(key, ""))
 
 
     # =================================================
-    # STORYBOARD
+    # TAB 5: STORYBOARD
     # =================================================
 
-    with tabs[2]:
+    with tabs[4]:
 
-        st.markdown("### 🎞️ Storyboard Studio")
+        st.subheader("🎞️ Storyboard Studio")
 
-        for scene in data.get("scenes", []):
+        total_seconds = 0
 
-            with st.expander(
+        for scene in scenes_data:
+
+            scene = safe_dict(scene)
+
+            duration = int(
+                scene.get("duration_seconds", 0) or 0
+            )
+
+            total_seconds += duration
+
+            title = (
                 f"Adegan {scene.get('scene')} | "
-                f"{scene.get('seconds')}"
-            ):
+                f"{scene.get('start_time', '')}–"
+                f"{scene.get('end_time', '')}"
+            )
+
+            with st.expander(title):
+
+                st.write(
+                    f"Durasi: {scene.get('duration_text', '-')}"
+                )
 
                 st.markdown("**Voice-over**")
 
-                st.write(
-                    scene.get("voiceover", "")
-                )
+                st.write(scene.get("voiceover", ""))
 
                 st.markdown("**Visual**")
 
-                st.write(
-                    scene.get("visual", "")
-                )
+                st.write(scene.get("visual", ""))
 
                 st.markdown("**Character Action**")
 
@@ -723,71 +1209,164 @@ if data:
                     scene.get("camera_movement", "")
                 )
 
+                st.markdown("**Continuity Notes**")
+
+                st.write(
+                    scene.get("continuity_notes", "")
+                )
+
+        st.divider()
+
+        st.metric(
+            "Total Durasi Adegan",
+            seconds_to_text(total_seconds)
+        )
+
+        target = data.get("target_duration_seconds", 0)
+
+        if target and total_seconds != target:
+
+            difference = total_seconds - target
+
+            st.warning(
+                f"Durasi adegan berbeda {abs(difference)} detik "
+                "dari target. Periksa kembali pembagian durasi."
+            )
+
+        else:
+
+            st.success("Durasi adegan sesuai target.")
+
 
     # =================================================
-    # IMAGE PROMPTS
+    # TAB 6: MOTION DIRECTOR
     # =================================================
 
-    with tabs[3]:
+    with tabs[5]:
 
-        st.markdown("### 🖼️ Image Prompts")
+        st.subheader("🎥 Scene Motion Director")
 
-        for scene in data.get("scenes", []):
+        for scene in scenes_data:
+
+            scene = safe_dict(scene)
+
+            motion = safe_dict(
+                scene.get("motion_director")
+            )
+
+            with st.expander(
+                f"Motion Direction — Scene {scene.get('scene')}",
+                expanded=False
+            ):
+
+                fields = [
+                    ("Movement Type", "movement_type"),
+                    ("Body Movement", "body_movement"),
+                    ("Hand Movement", "hand_movement"),
+                    ("Facial Animation", "facial_animation"),
+                    ("Camera Angle", "camera_angle"),
+                    ("Camera Movement", "camera_movement"),
+                    ("Camera Speed", "camera_speed"),
+                    ("Background Motion", "background_motion"),
+                    ("Lighting", "lighting"),
+                    ("Transition In", "transition_in"),
+                    ("Transition Out", "transition_out")
+                ]
+
+                for label, key in fields:
+
+                    st.markdown(f"**{label}**")
+
+                    st.write(motion.get(key, ""))
+
+                st.markdown("**Continuity Notes**")
+
+                st.write(
+                    scene.get("continuity_notes", "")
+                )
+
+
+    # =================================================
+    # TAB 7: IMAGE PROMPTS
+    # =================================================
+
+    with tabs[6]:
+
+        st.subheader("🖼️ Image Prompts")
+
+        for scene in scenes_data:
 
             st.text_area(
-                f"Prompt Gambar Adegan {scene.get('scene')}",
+                f"Image Prompt — Scene {scene.get('scene')}",
                 scene.get("image_prompt", ""),
-                height=180,
+                height=220,
                 key=f"image_{scene.get('scene')}"
             )
 
 
     # =================================================
-    # VIDEO PROMPTS
+    # TAB 8: GOOGLE FLOW
     # =================================================
 
-    with tabs[4]:
+    with tabs[7]:
 
-        st.markdown("### 🎥 Google Flow Video Prompts")
+        st.subheader("🎬 Google Flow Video Prompts")
 
-        for scene in data.get("scenes", []):
+        st.info(
+            "Setiap prompt dibuat mandiri agar dapat "
+            "digunakan sebagai klip terpisah."
+        )
 
-            st.text_area(
-                f"Prompt Video Adegan {scene.get('scene')}",
-                scene.get("video_prompt", ""),
-                height=220,
-                key=f"video_{scene.get('scene')}"
-            )
+        for scene in scenes_data:
+
+            with st.expander(
+                f"Google Flow — Scene {scene.get('scene')}",
+                expanded=False
+            ):
+
+                st.write(
+                    f"Durasi: {scene.get('duration_text', '-')}"
+                )
+
+                st.text_area(
+                    "Video Prompt",
+                    scene.get("video_prompt", ""),
+                    height=300,
+                    key=f"video_{scene.get('scene')}"
+                )
 
 
     # =================================================
-    # CAPTION
+    # TAB 9: CAPTION
     # =================================================
 
-    with tabs[5]:
+    with tabs[8]:
 
-        st.markdown("### 📲 Caption")
+        st.subheader("📲 Caption Studio")
 
         st.text_area(
             "Caption",
             data.get("caption", ""),
-            height=120
+            height=150,
+            key="caption_display"
         )
 
         st.markdown("### Hashtags")
 
-        st.write(
-            " ".join(data.get("hashtags", []))
+        hashtags = safe_list(
+            data.get("hashtags")
         )
 
+        st.write(" ".join(hashtags))
+
 
     # =================================================
-    # EXPORT
+    # TAB 10: EXPORT
     # =================================================
 
-    with tabs[6]:
+    with tabs[9]:
 
-        st.markdown("### 📦 Download Paket Produksi")
+        st.subheader("📦 Export Production Package")
 
         json_data = json.dumps(
             data,
@@ -796,35 +1375,54 @@ if data:
         )
 
         st.download_button(
-            "⬇️ Download JSON",
+            "⬇️ Download Full Production JSON",
             data=json_data,
-            file_name="faktamotion_production.json",
+            file_name="faktamotion_full_production.json",
             mime="application/json",
             use_container_width=True
         )
 
         st.success(
-            "Semua naskah, karakter, storyboard, "
-            "dan prompt tersedia dalam satu file."
+            "Paket produksi mencakup hook, analisis naskah, "
+            "karakter, storyboard, motion direction, "
+            "image prompts, dan video prompts."
+        )
+
+        st.download_button(
+            "⬇️ Download Narration TXT",
+            data=data.get("narration", ""),
+            file_name="faktamotion_narration.txt",
+            mime="text/plain",
+            use_container_width=True
+        )
+
+        st.download_button(
+            "⬇️ Download Google Flow Prompts TXT",
+            data="\n\n".join([
+                f"SCENE {scene.get('scene')}:\n"
+                f"{scene.get('video_prompt', '')}"
+                for scene in scenes_data
+            ]),
+            file_name="faktamotion_google_flow_prompts.txt",
+            mime="text/plain",
+            use_container_width=True
         )
 
         st.caption(
-            "File gambar dan video tetap dibuat melalui "
-            "generator visual seperti Google Flow."
+            "Pembuatan gambar, video, dan audio tetap dilakukan "
+            "melalui layanan generator masing-masing."
         )
 
 
 # =====================================================
-# RESET PROJECT
+# RESET
 # =====================================================
 
 if data:
 
     st.divider()
 
-    if st.button(
-        "🗑️ Hapus hasil produksi dari sesi"
-    ):
+    if st.button("🗑️ Hapus hasil produksi"):
 
         st.session_state.production = None
 
@@ -835,53 +1433,58 @@ if data:
 # GUIDE
 # =====================================================
 
-with st.expander("📌 Panduan penggunaan"):
+with st.expander("📌 Panduan FaktaMotion AI Studio"):
 
     st.markdown("""
-    ### Alur produksi FaktaMotion AI
+    ### Alur produksi
 
     **1. Ide Konten**
 
     Masukkan topik video.
 
-    **2. Pilih AI**
+    **2. Viral Hook Engine**
 
-    Pilih Gemini, OpenAI, atau Claude.
-    Masukkan API Key provider yang tersedia.
+    Periksa lima pilihan hook dan pilih yang paling kuat.
 
-    **3. Generate**
+    **3. Script Quality Analyzer**
 
-    AI membuat naskah, karakter dan storyboard.
+    Periksa kualitas naskah dan risiko penonton meninggalkan video.
 
-    **4. Character Studio**
+    **4. Character Consistency Lock**
 
-    Periksa desain karakter agar konsisten.
+    Gunakan identitas karakter yang sama untuk semua gambar.
 
-    **5. Image Prompt**
+    **5. Storyboard**
 
-    Gunakan prompt untuk membuat gambar karakter
-    dan adegan.
+    Periksa alur visual dan durasi setiap adegan.
 
-    **6. Google Flow**
+    **6. Scene Motion Director**
 
-    Gunakan gambar sebagai referensi dan masukkan
-    video prompt untuk membuat animasi.
+    Gunakan arahan gerakan untuk membuat animasi lebih natural.
 
-    **7. Voice-over**
+    **7. Image Prompts**
 
-    Gunakan narasi untuk membuat suara AI.
+    Gunakan untuk membuat gambar referensi.
 
-    **8. CapCut**
+    **8. Google Flow**
 
-    Gabungkan klip, suara, musik dan subtitle.
+    Masukkan video prompt untuk membuat klip animasi.
 
-    **9. Publish**
+    **9. CapCut**
 
-    Upload hasil akhir ke YouTube, TikTok atau Reels.
+    Gabungkan klip, narasi, musik, dan subtitle.
+
+    **10. Publish**
+
+    Upload hasil akhir ke YouTube, TikTok, atau Reels.
 
     ---
 
-    FaktaMotion AI adalah alat penyusun paket produksi.
-    Pembuatan gambar, video, dan suara dilakukan melalui
-    layanan AI masing-masing.
+    Catatan:
+    Skor hook dan kualitas adalah penilaian AI,
+    bukan jaminan performa atau viralitas.
+
+    FaktaMotion AI Studio menyusun paket produksi.
+    Pembuatan gambar, video, dan audio tetap menggunakan
+    layanan generator masing-masing.
     """)
