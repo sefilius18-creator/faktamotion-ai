@@ -190,15 +190,17 @@ def prepare_production(data, duration):
     # A single visual bible is shared by every scene in this production.
     bible = safe_dict(data.get("visual_bible"))
     bible.setdefault("location", "Satu kamar kerja sederhana yang sama di seluruh adegan")
-    bible.setdefault("time_of_day", "Malam hari")
+    bible.setdefault("time_of_day", "Sore hari pada satu momen waktu yang tetap")
     bible.setdefault("background", "Meja kayu, laptop, ponsel, kursi, rak sederhana, dan lampu meja; tata letak tetap")
-    bible.setdefault("lighting", "Pencahayaan pastel hangat dan lembut; boleh berubah intensitas sesuai emosi, tetapi sumber dan nuansa ruang tetap")
+    bible.setdefault("lighting", "Pencahayaan pastel hangat yang konsisten dari awal sampai akhir; tidak berubah menjadi pagi atau malam")
     bible.setdefault("color_palette", "Pastel hangat, krem, beige, abu-abu lembut, navy, aksen warna secukupnya")
     bible.setdefault("visual_style", "2D minimalis dengan clean line art, bentuk sederhana, ekspresi jelas, tanpa tekstur 3D")
     bible.setdefault("continuity_rules", [
-        "Gunakan lokasi dan tata letak ruang yang sama pada semua adegan.",
-        "Jangan berpindah ke ruangan lain kecuali cerita benar-benar mengharuskannya.",
-        "Jangan mengubah desain karakter, pakaian, warna, atau proporsi.",
+        "Gunakan satu lokasi, satu waktu, dan satu kondisi pencahayaan yang sama pada semua adegan.",
+        "Tetapkan peta ruang: posisi furnitur utama tidak berpindah dan orientasi ruangan tidak terbalik.",
+        "Pertahankan arah layar/kamera dan garis pandang; jangan mirror atau flip layout.",
+        "Perubahan posisi karakter harus berkesinambungan dari adegan sebelumnya.",
+        "Jangan mengubah desain karakter, pakaian, warna, proporsi, atau aksesori.",
         "Gerakan kamera sederhana dan halus; hindari fast spin, whip pan, dan zoom ekstrem.",
         "Jangan menambahkan karakter, objek utama, tulisan, atau logo yang tidak diminta."
     ])
@@ -219,9 +221,18 @@ def prepare_production(data, duration):
         "Keep the same room layout, furniture positions, and environment in every scene. "
     )
     continuity_lock = (
-        "CONTINUITY: same visual world in every clip; no location jump, no redesign, "
-        "no sudden prop changes, no extra characters. Use only gentle camera moves "
-        "such as static shot, slow push-in, or gentle pan; avoid fast spinning or extreme zoom. "
+        "MASTER SCENE CONTINUITY LOCK: Treat every clip as consecutive shots from ONE "
+        "continuous 2D animated film. Keep the exact same room geometry, furniture map, "
+        "object scale, wall and window positions, and background orientation. Never mirror, "
+        "flip, rearrange, replace, or relocate set pieces. TIME LOCK: one fixed moment of "
+        "the day for the entire video; no time-lapse or progression from afternoon to "
+        "sunset/night/morning. LIGHTING LOCK: identical light direction, warmth, exposure, "
+        "and shadow softness in every clip. CAMERA AXIS LOCK: maintain the same room "
+        "screen direction and spatial geography; only change shot size or use a subtle "
+        "push-in/pan when specified. CHARACTER CONTINUITY: preserve exact identity, outfit, "
+        "body proportions, and screen direction. Character position may change only as "
+        "explicitly described. No teleporting, prop changes, or extra characters. Gentle "
+        "camera only; no fast spin, whip pan, or extreme zoom. "
     )
 
     character_lock = " ".join(
@@ -230,15 +241,42 @@ def prepare_production(data, duration):
         if isinstance(c, dict) and str(c.get("locked_identity", "")).strip()
     )
 
-    for scene in scenes_list:
+    previous_scene_state = "The character begins from the master storyboard opening position."
+    for scene_index, scene in enumerate(scenes_list):
+        scene_number = scene_index + 1
+        visual = str(scene.get("visual", "")).strip()
+        action = str(scene.get("character_action", "")).strip()
+        camera = str(scene.get("camera_movement", "")).strip()
+        notes = str(scene.get("continuity_notes", "")).strip()
+        scene_anchor = (
+            f"SCENE SPATIAL ANCHOR — SCENE {scene_number}: Follow only this storyboard. "
+            f"Visual: {visual or 'Use the scene visual description.'} "
+            f"Character action: {action or 'Use the specified pose and action.'} "
+            f"Camera: {camera or 'Stable medium shot.'} "
+            f"Continuity from previous scene: {previous_scene_state} "
+            f"Scene note: {notes or 'Keep all set pieces fixed.'} "
+            "Do not invent another room, change the furniture map, change the time, "
+            "or add unrelated actions."
+        )
+        scene["continuity_anchor"] = scene_anchor
+        previous_scene_state = (
+            f"At the end of Scene {scene_number}, leave the character and props in "
+            f"the state established by this action: {action or visual or 'the described pose'}."
+        )
         for prompt_key in ("image_prompt", "video_prompt"):
             existing = str(scene.get(prompt_key, "") or "").strip()
             if existing:
-                locks = style_lock + location_lock + continuity_lock
-                if character_lock:
-                    locks += "CHARACTER IDENTITY LOCK: " + character_lock + " "
+                locks = ""
                 if "JIKAVERSE VISUAL STYLE LOCK:" not in existing:
-                    scene[prompt_key] = existing + "\\n\\n" + locks
+                    locks += style_lock
+                if "MASTER SCENE CONTINUITY LOCK:" not in existing:
+                    locks += location_lock + continuity_lock
+                if "SCENE SPATIAL ANCHOR" not in existing:
+                    locks += scene_anchor + " "
+                if character_lock and "CHARACTER IDENTITY LOCK:" not in existing:
+                    locks += "CHARACTER IDENTITY LOCK: " + character_lock + " "
+                if locks:
+                    scene[prompt_key] = existing + "\n\n" + locks
 
     quality = safe_dict(data["quality_analysis"])
     quality.setdefault("recommended_revision", "")
@@ -291,6 +329,12 @@ Create ONE master location for this story (for this topic, a simple cozy
 workspace/bedroom is preferred). Define its exact layout, furniture,
 background objects, time of day, lighting, and color palette in visual_bible.
 Every scene must remain in this same location with the same layout and props.
+Choose ONE fixed moment of the day and ONE fixed lighting condition; never describe
+light or time as progressing (for example, no afternoon turning into sunset).
+Define a stable spatial map for the main furniture and window. Keep camera screen
+direction consistent; never mirror or flip the room. For each scene specify the
+character starting position, movement, ending position, and props touched. The next
+scene must begin from a physically plausible continuation of the previous scene.
 Only change framing, character pose, expression, and small story-relevant actions.
 Do not switch between desk, sofa, kitchen, outdoor, or another room unless
 the story explicitly requires it.
@@ -352,7 +396,10 @@ continuity_notes. Motion must be natural and physically possible.
 
 Every video_prompt describes action, facial/body/hand movement,
 camera angle and movement, lighting, environment, atmosphere,
-continuity, and clip duration. Append:
+continuity, and clip duration. Include a SCENE SPATIAL ANCHOR: character start
+position, action, end position, props touched, and plausible continuity from the
+previous scene. State that time, lighting, room layout, and camera geography are
+fixed throughout the production; never mirror the room. Append:
 "Preserve the exact original character design, face, hairstyle,
 clothing, body proportions, and color palette. Do not redesign the
 character. Avoid facial distortion, extra fingers, body deformation,
@@ -729,9 +776,15 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
             st.markdown(f"**Latar tetap:** {bible.get('background', '-')}")
             st.markdown(f"**Pencahayaan:** {bible.get('lighting', '-')}")
             st.markdown(f"**Palet warna:** {bible.get('color_palette', '-')}")
+            st.markdown("### 🔐 Master Scene Continuity Lock")
+            st.write("Satu waktu dan pencahayaan tetap, peta furnitur tetap, arah kamera tidak dibalik, serta posisi karakter berlanjut secara logis antarscene.")
+            for rule in safe_list(bible.get("continuity_rules")):
+                st.write(f"• {rule}")
         for scene in scenes_data:
             with st.expander(f"Google Flow — Scene {scene.get('scene')}"):
                 st.write(f"Durasi: {scene.get('duration_text', '-')}")
+                with st.expander("📍 Scene Spatial Anchor"):
+                    st.write(scene.get("continuity_anchor", "Belum tersedia."))
                 st.text_area(
                     "Video Prompt", scene.get("video_prompt", ""),
                     height=300, key=f"video_{scene.get('scene')}"
