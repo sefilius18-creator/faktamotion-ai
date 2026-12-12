@@ -1,200 +1,844 @@
 import json
 import re
 import streamlit as st
-from google import genai
-from google.genai import types
-
-st.set_page_config(page_title="FaktaMotion AI", page_icon="🎬", layout="wide")
-
-MODEL = "gemini-3.5-flash-lite"
-
-st.markdown("""
-<style>
-.block-container {padding-top: 1.6rem; max-width: 1150px;}
-.hero {padding: 1.4rem; border-radius: 18px; background: linear-gradient(120deg,#101b35,#263d67); color:white; margin-bottom:1rem;}
-.hero h1 {margin:0; font-size:2.1rem;}
-.hero p {margin:.4rem 0 0 0; opacity:.9;}
-.small-note {font-size:.85rem; color: #777;}
-</style>
-""", unsafe_allow_html=True)
-
-st.markdown('<div class="hero"><h1>🎬 FaktaMotion AI</h1><p>Studio produksi konten animasi fakta, psikologi, kehidupan, dan hubungan.</p></div>', unsafe_allow_html=True)
-
-with st.sidebar:
-    st.header("⚙️ Pengaturan")
-    api_key = st.text_input("Gemini API Key", type="password", help="Masukkan API key milikmu. Jangan bagikan kepada siapa pun.")
-    model = st.text_input("Model Gemini", value=MODEL)
-    st.caption("API key hanya digunakan saat sesi aplikasi berjalan. Untuk deployment, simpan di Streamlit Secrets.")
-    st.divider()
-    st.subheader("Gaya visual")
-    visual_style = st.selectbox("Pilih gaya", [
-        "Animasi 2D minimalis, karakter sederhana, sinematik",
-        "Kartun 2D lucu dan ekspresif",
-        "Ilustrasi 2D editorial dengan tekstur lembut",
-        "Animasi 3D stylized, bukan fotorealistis"
-    ])
-    aspect = st.selectbox("Format", ["Vertikal 9:16", "Horizontal 16:9", "Persegi 1:1"])
-    duration = st.selectbox("Durasi target", ["30 detik", "45 detik", "60 detik"])
-    scenes = st.selectbox("Jumlah adegan", [5, 6, 7, 8], index=1)
-
-def get_client():
-    key = api_key.strip()
-    if not key:
-        try:
-            key = st.secrets["GEMINI_API_KEY"]
-        except Exception:
-            return None
-    if not key:
-        return None
-    return genai.Client(api_key=key)
-
-def extract_json(text):
-    text = text.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    start, end = text.find("{"), text.rfind("}")
-    if start >= 0 and end > start:
-        text = text[start:end+1]
-    return json.loads(text)
 
 from modules.ai_router import generate_content
 
-def ask_gemini(prompt):
+
+# =====================================================
+# KONFIGURASI APLIKASI
+# =====================================================
+
+st.set_page_config(
+    page_title="FaktaMotion AI Studio",
+    page_icon="🎬",
+    layout="wide"
+)
+
+MODEL = "gemini-3.5-flash-lite"
+
+
+# =====================================================
+# CUSTOM CSS
+# =====================================================
+
+st.markdown("""
+<style>
+.block-container {
+    padding-top: 1.5rem;
+    max-width: 1250px;
+}
+
+.hero {
+    padding: 28px;
+    border-radius: 18px;
+    background: linear-gradient(120deg,#101b35,#263d67);
+    color: white;
+    margin-bottom: 20px;
+}
+
+.hero h1 {
+    font-size: 2.3rem;
+    margin: 0;
+}
+
+.hero p {
+    opacity: .9;
+    margin-top: 8px;
+}
+
+.section-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    margin-top: 15px;
+}
+
+.small-note {
+    font-size: .85rem;
+    color: #888;
+}
+</style>
+""", unsafe_allow_html=True)
+
+
+# =====================================================
+# HEADER
+# =====================================================
+
+st.markdown("""
+<div class="hero">
+    <h1>🎬 FaktaMotion AI Studio</h1>
+    <p>
+    Complete AI Animation Production Studio
+    <br>
+    Create scripts, characters, storyboards,
+    image prompts and Google Flow video prompts.
+    </p>
+</div>
+""", unsafe_allow_html=True)
+
+
+# =====================================================
+# SESSION STATE
+# =====================================================
+
+if "production" not in st.session_state:
+    st.session_state.production = None
+
+
+# =====================================================
+# SIDEBAR
+# =====================================================
+
+with st.sidebar:
+
+    st.header("⚙️ Pengaturan Studio")
+
+    st.subheader("AI Provider")
+
+    provider = st.selectbox(
+        "Pilih AI",
+        ["Gemini"],
+        help="OpenAI dan Claude akan tersedia setelah integrasi selesai."
+    )
+
+    api_key = st.text_input(
+        "Gemini API Key",
+        type="password",
+        help="API key tidak akan ditampilkan."
+    )
+
+    model = st.text_input(
+        "Model Gemini",
+        value=MODEL
+    )
+
+    st.caption(
+        "API key bisa dimasukkan di sini atau disimpan "
+        "di Streamlit Secrets."
+    )
+
+    st.divider()
+
+    st.subheader("🎨 Pengaturan Visual")
+
+    visual_style = st.selectbox(
+        "Gaya visual",
+        [
+            "Animasi 2D minimalis, karakter sederhana, sinematik",
+            "Kartun 2D lucu dan ekspresif",
+            "Ilustrasi 2D editorial dengan tekstur lembut",
+            "Animasi 3D stylized, bukan fotorealistis",
+            "Anime 2D cinematic",
+            "Motion graphic modern"
+        ]
+    )
+
+    aspect = st.selectbox(
+        "Format video",
+        [
+            "Vertikal 9:16",
+            "Horizontal 16:9",
+            "Persegi 1:1"
+        ]
+    )
+
+    st.divider()
+
+    st.subheader("⏱️ Durasi Produksi")
+
+    duration_mode = st.selectbox(
+        "Jenis video",
+        [
+            "YouTube Shorts (30 detik)",
+            "YouTube Shorts (45 detik)",
+            "YouTube Shorts (60 detik)",
+            "Video pendek (1–3 menit)",
+            "Video menengah (3–5 menit)",
+            "Video panjang (8–10 menit)",
+            "Dokumenter (15–20 menit)",
+            "Atur sendiri"
+        ]
+    )
+
+    duration_options = {
+        "YouTube Shorts (30 detik)": 30,
+        "YouTube Shorts (45 detik)": 45,
+        "YouTube Shorts (60 detik)": 60,
+        "Video pendek (1–3 menit)": 120,
+        "Video menengah (3–5 menit)": 300,
+        "Video panjang (8–10 menit)": 600,
+        "Dokumenter (15–20 menit)": 1200
+    }
+
+    if duration_mode == "Atur sendiri":
+
+        duration_seconds = st.number_input(
+            "Durasi (detik)",
+            min_value=15,
+            max_value=1200,
+            value=60,
+            step=15
+        )
+
+    else:
+        duration_seconds = duration_options[duration_mode]
+
+    st.caption(
+        f"Target durasi: {duration_seconds // 60} menit "
+        f"{duration_seconds % 60} detik"
+    )
+
+    st.divider()
+
+    scenes = st.slider(
+        "Jumlah adegan",
+        min_value=3,
+        max_value=60,
+        value=6
+    )
+
+    st.caption(
+        "Untuk video panjang, produksi sebaiknya dibagi "
+        "menjadi beberapa bagian."
+    )
+
+
+# =====================================================
+# HELPER FUNCTIONS
+# =====================================================
+
+def seconds_to_text(seconds):
+
+    minutes = seconds // 60
+    remaining = seconds % 60
+
+    if minutes == 0:
+        return f"{remaining} detik"
+
+    if remaining == 0:
+        return f"{minutes} menit"
+
+    return f"{minutes} menit {remaining} detik"
+
+
+def extract_json(text):
+
+    text = text.strip()
+
+    text = re.sub(
+        r"^```(?:json)?\s*",
+        "",
+        text
+    )
+
+    text = re.sub(
+        r"\s*```$",
+        "",
+        text
+    )
+
+    start = text.find("{")
+    end = text.rfind("}")
+
+    if start >= 0 and end > start:
+        text = text[start:end + 1]
+
+    return json.loads(text)
+
+
+# =====================================================
+# AI ENGINE
+# =====================================================
+
+def ask_ai(prompt):
+
     try:
+
         response = generate_content(
             prompt=prompt,
-            provider="Gemini",
-            model=model.strip()
+            provider=provider,
+            model=model.strip(),
+            api_key=api_key
         )
 
         return extract_json(response or "")
 
     except Exception as e:
+
         st.error(f"Gagal menghubungi AI: {e}")
+
         st.info(
-            "Periksa API key, akses model, kuota, "
-            "dan pengaturan Streamlit Secrets."
+            "Periksa API key, nama model, kuota API, "
+            "dan konfigurasi Streamlit Secrets."
         )
+
         return None
 
-def build_prompt(topic, category, angle, duration, scenes, visual_style, aspect):
+
+# =====================================================
+# PROMPT GENERATOR
+# =====================================================
+
+def build_prompt(
+    topic,
+    category,
+    angle,
+    duration,
+    scenes,
+    visual_style,
+    aspect
+):
+
+    duration_text = seconds_to_text(duration)
+
     return f"""
-Kamu adalah penulis dan sutradara konten animasi pendek berbahasa Indonesia.
-Buat satu paket produksi video yang orisinal, menarik sejak 2 detik pertama, mudah dipahami,
-tidak membuat klaim ilmiah berlebihan, dan tidak meniru kalimat/konten akun tertentu.
+Kamu adalah sutradara animasi profesional,
+penulis skenario, storyboard artist,
+dan ahli produksi video AI.
 
-TOPIK/JUDUL: {topic}
-KATEGORI: {category}
-SUDUT CERITA: {angle}
-DURASI: {duration}
-JUMLAH ADEGAN: {scenes}
-GAYA VISUAL: {visual_style}
-FORMAT: {aspect}
+TUGAS:
+Buat paket produksi video lengkap dan orisinal.
 
-PENTING:
-- Narasi bahasa Indonesia yang natural, bukan bahasa baku kaku.
-- Cocok untuk voice-over video pendek.
-- Hook kuat pada 1-3 detik pertama.
-- Setiap adegan punya aksi visual yang jelas dan sederhana.
-- Jaga karakter, pakaian, proporsi, palet warna, dan lokasi tetap konsisten jika muncul kembali.
-- Jangan menampilkan teks atau subtitle di dalam gambar; subtitle ditambahkan saat editing.
-- Prompt gambar dan video ditulis dalam bahasa Inggris agar mudah dipakai di generator visual.
-- Video prompt harus menyebut gerakan kamera, gerakan karakter, suasana, durasi klip, dan larangan perubahan desain karakter.
-- Hindari klaim medis/psikologis yang mutlak. Gunakan bahasa seperti "bisa", "sering", atau "pada sebagian orang" bila perlu.
+TOPIK:
+{topic}
 
-Keluarkan JSON valid dengan struktur:
+KATEGORI:
+{category}
+
+GAYA PENYAMPAIAN:
+{angle}
+
+DURASI TARGET:
+{duration_text}
+
+JUMLAH ADEGAN:
+{scenes}
+
+GAYA VISUAL:
+{visual_style}
+
+FORMAT:
+{aspect}
+
+
+ATURAN NASKAH:
+
+1. Gunakan bahasa Indonesia natural.
+2. Jangan menggunakan kalimat kaku.
+3. Buat hook kuat dalam 1-3 detik pertama.
+4. Bangun rasa penasaran secara bertahap.
+5. Setiap adegan harus memiliki fungsi cerita.
+6. Hindari pengulangan informasi.
+7. Akhiri dengan ending yang berkesan.
+8. Jika relevan, tambahkan pertanyaan untuk komentar.
+9. Jangan membuat klaim ilmiah yang tidak berdasar.
+10. Sesuaikan panjang narasi dengan durasi target.
+
+
+ATURAN KARAKTER:
+
+1. Buat deskripsi karakter sedetail mungkin.
+2. Tentukan usia visual karakter.
+3. Tentukan bentuk wajah dan rambut.
+4. Tentukan pakaian.
+5. Tentukan warna pakaian.
+6. Tentukan proporsi tubuh.
+7. Tentukan ciri khas karakter.
+8. Pertahankan desain yang sama di seluruh adegan.
+
+
+ATURAN STORYBOARD:
+
+1. Setiap adegan memiliki aksi visual yang jelas.
+2. Hindari karakter diam terlalu lama.
+3. Gunakan gerakan tubuh yang natural.
+4. Tambahkan ekspresi wajah.
+5. Tambahkan gerakan tangan jika diperlukan.
+6. Jaga konsistensi lokasi.
+7. Jaga konsistensi waktu dan pencahayaan.
+8. Setiap adegan harus berhubungan dengan narasi.
+
+
+ATURAN IMAGE PROMPT:
+
+1. Gunakan bahasa Inggris.
+2. Jelaskan karakter secara detail.
+3. Jelaskan latar belakang.
+4. Jelaskan pencahayaan.
+5. Jelaskan komposisi kamera.
+6. Pertahankan desain karakter.
+7. Jangan menambahkan teks atau subtitle.
+
+
+ATURAN VIDEO PROMPT GOOGLE FLOW:
+
+Gunakan bahasa Inggris.
+
+Setiap video prompt wajib menjelaskan:
+
+- Character movement.
+- Facial expression.
+- Body movement.
+- Hand movement.
+- Camera movement.
+- Camera angle.
+- Lighting.
+- Environment.
+- Atmosphere.
+- Motion continuity.
+- Clip duration.
+
+Tambahkan instruksi:
+
+"Preserve the exact original character design,
+face, hairstyle, clothing, body proportions,
+and color palette. Do not redesign the character.
+Avoid facial distortion, extra fingers,
+body deformation, flickering, or sudden scene changes."
+
+
+ATURAN DURASI:
+
+- Total durasi narasi harus mendekati target.
+- Bagi narasi secara proporsional ke setiap adegan.
+- Jangan membuat semua adegan memiliki durasi yang sama
+  jika kebutuhan cerita berbeda.
+- Pastikan urutan waktu tidak bertabrakan.
+- Jangan memotong kalimat narasi di tengah adegan.
+
+
+FORMAT OUTPUT:
+
+Keluarkan JSON valid tanpa markdown.
+
+Struktur:
+
 {{
- "title": "judul final",
- "hook": "kalimat pembuka",
- "caption": "caption singkat",
- "hashtags": ["#..."],
- "duration": "{duration}",
- "characters": [
-   {{"name":"...", "description":"deskripsi rinci karakter yang konsisten"}}
- ],
- "narration": "narasi lengkap",
- "scenes": [
-   {{
-    "scene": 1,
-    "seconds": "0-6",
-    "voiceover": "bagian narasi untuk adegan ini",
-    "visual": "apa yang terlihat di layar",
-    "image_prompt": "detailed English image prompt",
-    "video_prompt": "detailed English image-to-video prompt"
-   }}
- ]
+    "title": "",
+    "hook": "",
+    "category": "",
+    "duration": "{duration_text}",
+    "caption": "",
+    "hashtags": [],
+
+    "characters": [
+        {{
+            "name": "",
+            "description": "",
+            "visual_identity": "",
+            "clothing": "",
+            "personality": ""
+        }}
+    ],
+
+    "narration": "",
+
+    "scenes": [
+        {{
+            "scene": 1,
+            "seconds": "",
+            "duration_seconds": 0,
+            "voiceover": "",
+            "visual": "",
+            "character_action": "",
+            "facial_expression": "",
+            "camera_movement": "",
+            "image_prompt": "",
+            "video_prompt": ""
+        }}
+    ]
 }}
-Pastikan jumlah scenes tepat {scenes}. Jangan menambahkan markdown di luar JSON.
+
+Jumlah adegan HARUS tepat {scenes}.
+
+Pastikan seluruh isi JSON valid.
+Jangan menambahkan teks di luar JSON.
 """
 
-st.subheader("1. Buat paket konten")
-col1, col2 = st.columns([2,1])
+
+# =====================================================
+# MAIN INPUT
+# =====================================================
+
+st.subheader("1. 💡 Ide Konten")
+
+col1, col2 = st.columns([2, 1])
+
 with col1:
-    topic = st.text_input("Judul atau ide awal", placeholder="Contoh: Kenapa kita mengantuk saat bersama orang yang nyaman?")
-    category = st.selectbox("Kategori", ["Campuran fakta kehidupan", "Psikologi sehari-hari", "Hubungan", "Kebiasaan manusia", "Motivasi", "Fakta sosial"])
-with col2:
-    angle = st.selectbox("Gaya penyampaian", ["Relatable dan emosional", "Mengejutkan tetapi masuk akal", "Hangat dan menenangkan", "Misterius dan bikin penasaran", "Lucu dan ringan"])
 
-if st.button("✨ Generate Paket Produksi", type="primary", use_container_width=True):
-    if not topic.strip():
-        st.warning("Masukkan judul atau ide konten terlebih dahulu.")
-    else:
-        with st.spinner("Gemini sedang menyusun naskah, karakter, storyboard, dan prompt..."):
-            data = ask_gemini(build_prompt(topic, category, angle, duration, scenes, visual_style, aspect))
-        if data:
-            st.session_state["production"] = data
-            st.success("Paket produksi berhasil dibuat.")
-
-data = st.session_state.get("production")
-if data:
-    st.divider()
-    st.subheader("2. Hasil produksi")
-    st.title(data.get("title", ""))
-    tabs = st.tabs(["📝 Naskah", "🧍 Karakter", "🎞️ Storyboard", "🖼️ Prompt Gambar", "🎥 Prompt Video", "📲 Caption"])
-    with tabs[0]:
-        st.markdown("**Hook**")
-        st.write(data.get("hook", ""))
-        st.markdown("**Narasi lengkap**")
-        st.text_area("Voice-over", data.get("narration", ""), height=250)
-    with tabs[1]:
-        for c in data.get("characters", []):
-            st.markdown(f"**{c.get('name','Karakter')}**")
-            st.write(c.get("description", ""))
-    with tabs[2]:
-        for s in data.get("scenes", []):
-            with st.expander(f"Adegan {s.get('scene')} · {s.get('seconds')}"):
-                st.markdown("**Narasi**")
-                st.write(s.get("voiceover", ""))
-                st.markdown("**Visual**")
-                st.write(s.get("visual", ""))
-    with tabs[3]:
-        for s in data.get("scenes", []):
-            st.markdown(f"**Adegan {s.get('scene')}**")
-            st.text_area(f"Prompt gambar {s.get('scene')}", s.get("image_prompt", ""), height=130, key=f"img_{s.get('scene')}")
-    with tabs[4]:
-        for s in data.get("scenes", []):
-            st.markdown(f"**Adegan {s.get('scene')}**")
-            st.text_area(f"Prompt video {s.get('scene')}", s.get("video_prompt", ""), height=150, key=f"vid_{s.get('scene')}")
-    with tabs[5]:
-        st.write(data.get("caption", ""))
-        st.write(" ".join(data.get("hashtags", [])))
-    st.download_button(
-        "⬇️ Download seluruh paket (JSON)",
-        data=json.dumps(data, ensure_ascii=False, indent=2),
-        file_name="faktamotion_production.json",
-        mime="application/json",
-        use_container_width=True
+    topic = st.text_input(
+        "Judul atau ide awal",
+        placeholder="Contoh: Kenapa kita mengantuk saat bersama orang yang nyaman?"
     )
-    st.caption("Catatan: versi awal ini membuat naskah dan prompt visual. File gambar/video dibuat di layanan generator terpisah, lalu dirangkai di editor video.")
 
-with st.expander("📌 Cara kerja versi awal"):
+with col2:
+
+    category = st.selectbox(
+        "Kategori konten",
+        [
+            "Campuran fakta kehidupan",
+            "Psikologi sehari-hari",
+            "Hubungan",
+            "Kebiasaan manusia",
+            "Motivasi",
+            "Fakta sosial",
+            "Teknologi",
+            "Edukasi",
+            "Dokumenter"
+        ]
+    )
+
+angle = st.selectbox(
+    "Gaya penyampaian",
+    [
+        "Relatable dan emosional",
+        "Mengejutkan tetapi masuk akal",
+        "Hangat dan menenangkan",
+        "Misterius dan bikin penasaran",
+        "Lucu dan ringan",
+        "Dokumenter informatif",
+        "Storytelling cinematic"
+    ]
+)
+
+
+# =====================================================
+# GENERATE BUTTON
+# =====================================================
+
+st.divider()
+
+if st.button(
+    "✨ GENERATE PAKET PRODUKSI",
+    type="primary",
+    use_container_width=True
+):
+
+    if not topic.strip():
+
+        st.warning(
+            "Masukkan ide konten terlebih dahulu."
+        )
+
+    else:
+
+        prompt = build_prompt(
+            topic,
+            category,
+            angle,
+            duration_seconds,
+            scenes,
+            visual_style,
+            aspect
+        )
+
+        with st.spinner(
+            "AI sedang membuat paket produksi..."
+        ):
+
+            data = ask_ai(prompt)
+
+        if data:
+
+            st.session_state.production = data
+
+            st.success(
+                "Paket produksi berhasil dibuat!"
+            )
+
+            st.rerun()
+
+
+# =====================================================
+# DISPLAY RESULT
+# =====================================================
+
+data = st.session_state.production
+
+if data:
+
+    st.divider()
+
+    st.subheader("2. 🎬 Hasil Produksi")
+
+    st.title(
+        data.get("title", "Hasil Produksi")
+    )
+
+    st.info(
+        f"Durasi target: {data.get('duration', '-')}"
+    )
+
+    tabs = st.tabs([
+        "📝 Naskah",
+        "🧍 Karakter",
+        "🎞️ Storyboard",
+        "🖼️ Prompt Gambar",
+        "🎥 Prompt Video",
+        "📲 Caption",
+        "📦 Export"
+    ])
+
+
+    # =================================================
+    # SCRIPT
+    # =================================================
+
+    with tabs[0]:
+
+        st.markdown("### 🎣 Hook")
+
+        st.write(
+            data.get("hook", "")
+        )
+
+        st.markdown("### 🎙️ Narasi Lengkap")
+
+        st.text_area(
+            "Voice-over",
+            data.get("narration", ""),
+            height=350
+        )
+
+
+    # =================================================
+    # CHARACTERS
+    # =================================================
+
+    with tabs[1]:
+
+        st.markdown("### 🧍 Character Studio")
+
+        for character in data.get("characters", []):
+
+            with st.expander(
+                character.get("name", "Karakter"),
+                expanded=True
+            ):
+
+                st.write(
+                    character.get("description", "")
+                )
+
+                st.markdown("**Visual Identity**")
+
+                st.write(
+                    character.get("visual_identity", "")
+                )
+
+                st.markdown("**Clothing**")
+
+                st.write(
+                    character.get("clothing", "")
+                )
+
+                st.markdown("**Personality**")
+
+                st.write(
+                    character.get("personality", "")
+                )
+
+
+    # =================================================
+    # STORYBOARD
+    # =================================================
+
+    with tabs[2]:
+
+        st.markdown("### 🎞️ Storyboard Studio")
+
+        for scene in data.get("scenes", []):
+
+            with st.expander(
+                f"Adegan {scene.get('scene')} | "
+                f"{scene.get('seconds')}"
+            ):
+
+                st.markdown("**Voice-over**")
+
+                st.write(
+                    scene.get("voiceover", "")
+                )
+
+                st.markdown("**Visual**")
+
+                st.write(
+                    scene.get("visual", "")
+                )
+
+                st.markdown("**Character Action**")
+
+                st.write(
+                    scene.get("character_action", "")
+                )
+
+                st.markdown("**Facial Expression**")
+
+                st.write(
+                    scene.get("facial_expression", "")
+                )
+
+                st.markdown("**Camera Movement**")
+
+                st.write(
+                    scene.get("camera_movement", "")
+                )
+
+
+    # =================================================
+    # IMAGE PROMPTS
+    # =================================================
+
+    with tabs[3]:
+
+        st.markdown("### 🖼️ Image Prompts")
+
+        for scene in data.get("scenes", []):
+
+            st.text_area(
+                f"Prompt Gambar Adegan {scene.get('scene')}",
+                scene.get("image_prompt", ""),
+                height=180,
+                key=f"image_{scene.get('scene')}"
+            )
+
+
+    # =================================================
+    # VIDEO PROMPTS
+    # =================================================
+
+    with tabs[4]:
+
+        st.markdown("### 🎥 Google Flow Video Prompts")
+
+        for scene in data.get("scenes", []):
+
+            st.text_area(
+                f"Prompt Video Adegan {scene.get('scene')}",
+                scene.get("video_prompt", ""),
+                height=220,
+                key=f"video_{scene.get('scene')}"
+            )
+
+
+    # =================================================
+    # CAPTION
+    # =================================================
+
+    with tabs[5]:
+
+        st.markdown("### 📲 Caption")
+
+        st.text_area(
+            "Caption",
+            data.get("caption", ""),
+            height=120
+        )
+
+        st.markdown("### Hashtags")
+
+        st.write(
+            " ".join(data.get("hashtags", []))
+        )
+
+
+    # =================================================
+    # EXPORT
+    # =================================================
+
+    with tabs[6]:
+
+        st.markdown("### 📦 Download Paket Produksi")
+
+        json_data = json.dumps(
+            data,
+            ensure_ascii=False,
+            indent=2
+        )
+
+        st.download_button(
+            "⬇️ Download JSON",
+            data=json_data,
+            file_name="faktamotion_production.json",
+            mime="application/json",
+            use_container_width=True
+        )
+
+        st.success(
+            "Semua naskah, karakter, storyboard, "
+            "dan prompt tersedia dalam satu file."
+        )
+
+        st.caption(
+            "File gambar dan video tetap dibuat melalui "
+            "generator visual seperti Google Flow."
+        )
+
+
+# =====================================================
+# RESET PROJECT
+# =====================================================
+
+if data:
+
+    st.divider()
+
+    if st.button(
+        "🗑️ Hapus hasil produksi dari sesi"
+    ):
+
+        st.session_state.production = None
+
+        st.rerun()
+
+
+# =====================================================
+# GUIDE
+# =====================================================
+
+with st.expander("📌 Panduan penggunaan"):
+
     st.markdown("""
-    1. Masukkan API key Gemini pada sidebar.
-    2. Isi ide/judul, kategori, dan gaya penyampaian.
-    3. Tekan **Generate Paket Produksi**.
-    4. Salin prompt gambar ke layanan pembuat gambar AI.
-    5. Gunakan gambar tersebut di Google Flow dengan prompt video.
-    6. Gabungkan klip, narasi, dan subtitle di CapCut.
+    ### Alur produksi FaktaMotion AI
 
-    **Privasi:** jangan pernah memasukkan API key ke kolom publik, screenshot, atau repositori GitHub.
+    **1. Ide Konten**
+
+    Masukkan topik video.
+
+    **2. Generate**
+
+    AI membuat naskah, karakter dan storyboard.
+
+    **3. Character Studio**
+
+    Periksa desain karakter agar konsisten.
+
+    **4. Image Prompt**
+
+    Gunakan prompt untuk membuat gambar karakter
+    dan adegan.
+
+    **5. Google Flow**
+
+    Gunakan gambar sebagai referensi dan masukkan
+    video prompt untuk membuat animasi.
+
+    **6. Voice-over**
+
+    Gunakan narasi untuk membuat suara AI.
+
+    **7. CapCut**
+
+    Gabungkan klip, suara, musik dan subtitle.
+
+    **8. Publish**
+
+    Upload hasil akhir ke YouTube, TikTok atau Reels.
+
+    ---
+
+    FaktaMotion AI adalah alat penyusun paket produksi.
+    Pembuatan gambar, video, dan suara dilakukan melalui
+    layanan AI masing-masing.
     """)
