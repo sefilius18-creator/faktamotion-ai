@@ -189,6 +189,11 @@ def prepare_production(data, duration):
 
     # A single visual bible is shared by every scene in this production.
     bible = safe_dict(data.get("visual_bible"))
+    # Clean common model-generated noise before locking the visual bible.
+    for _key in ("location", "time_of_day", "background", "lighting", "color_palette", "visual_style"):
+        if isinstance(bible.get(_key), str):
+            bible[_key] = re.sub(r"\b2rina-style\b", "minimalist", bible[_key], flags=re.I)
+            bible[_key] = re.sub(r"\s+", " ", bible[_key]).strip()
     bible.setdefault("location", "Satu kamar kerja sederhana yang sama di seluruh adegan")
     bible.setdefault("time_of_day", "Sore hari pada satu momen waktu yang tetap")
     bible.setdefault("background", "Meja kayu, laptop, ponsel, kursi, rak sederhana, dan lampu meja; tata letak tetap")
@@ -241,42 +246,75 @@ def prepare_production(data, duration):
         if isinstance(c, dict) and str(c.get("locked_identity", "")).strip()
     )
 
-    previous_scene_state = "The character begins from the master storyboard opening position."
+    # Rebuild every Google Flow prompt from canonical app data. Never trust
+    # pre-existing AI lock blocks: they may contradict the storyboard or character.
+    previous_scene_state = "The character begins at the opening position defined by this storyboard."
+    validation = {
+        "character_lock": bool(character_lock),
+        "scene_count": len(scenes_list),
+        "storyboard_driven_prompts": True,
+        "fixed_visual_bible": all(bool(str(bible.get(k, "")).strip()) for k in (
+            "location", "time_of_day", "background", "lighting", "color_palette", "visual_style"
+        )),
+        "duration_seconds": sum(int(x.get("duration_seconds", 0) or 0) for x in scenes_list),
+        "warnings": []
+    }
+    if not character_lock:
+        validation["warnings"].append("Character Lock kosong; karakter tidak dapat dikunci secara spesifik.")
+    if not scenes_list:
+        validation["warnings"].append("Storyboard belum memiliki adegan.")
+
     for scene_index, scene in enumerate(scenes_list):
         scene_number = scene_index + 1
         visual = str(scene.get("visual", "")).strip()
         action = str(scene.get("character_action", "")).strip()
+        expression = str(scene.get("facial_expression", "")).strip()
         camera = str(scene.get("camera_movement", "")).strip()
         notes = str(scene.get("continuity_notes", "")).strip()
+        motion = safe_dict(scene.get("motion_director"))
+        body = str(motion.get("body_movement", "")).strip()
+        hands = str(motion.get("hand_movement", "")).strip()
+        angle = str(motion.get("camera_angle", "")).strip()
+        seconds = int(scene.get("duration_seconds", 0) or 0)
+
         scene_anchor = (
-            f"SCENE SPATIAL ANCHOR — SCENE {scene_number}: Follow only this storyboard. "
-            f"Visual: {visual or 'Use the scene visual description.'} "
-            f"Character action: {action or 'Use the specified pose and action.'} "
+            f"SCENE SPATIAL ANCHOR — SCENE {scene_number}. "
+            f"Storyboard visual: {visual or 'Follow the described character action.'} "
+            f"Exact character action: {action or 'Use a restrained natural action consistent with the visual.'} "
+            f"Facial expression: {expression or 'Natural, subtle expression.'} "
             f"Camera: {camera or 'Stable medium shot.'} "
-            f"Continuity from previous scene: {previous_scene_state} "
-            f"Scene note: {notes or 'Keep all set pieces fixed.'} "
-            "Do not invent another room, change the furniture map, change the time, "
-            "or add unrelated actions."
+            f"Continuity note: {notes or 'Preserve spatial and prop continuity.'} "
+            f"Previous scene ending state: {previous_scene_state} "
+            "Do not substitute, reorder, or invent a different action or location."
         )
         scene["continuity_anchor"] = scene_anchor
+
+        prompt_parts = [
+            "Create one standalone clip for a minimalist 2D animated film.",
+            f"CLIP: Scene {scene_number}; duration exactly {seconds} seconds; aspect ratio {data.get('aspect_ratio', 'vertical 9:16')}.",
+            f"JIKAVERSE VISUAL STYLE LOCK: {bible.get('visual_style')}. Clean line art, flat 2D illustration, warm pastel colors. No 3D, photorealism, anime, style switching, text, subtitles, watermark, or logo.",
+            f"MASTER LOCATION LOCK: {bible.get('location')}. TIME LOCK: {bible.get('time_of_day')}. FIXED BACKGROUND: {bible.get('background')}. LIGHTING LOCK: {bible.get('lighting')}. COLOR PALETTE: {bible.get('color_palette')}.",
+            "MASTER SCENE CONTINUITY LOCK: Keep identical room geometry, furniture positions, object scale, wall/window positions, background orientation, light direction, warmth, exposure, and shadow softness. Never mirror, flip, rearrange, or relocate the set. Maintain the same camera geography and screen direction. No teleporting, prop changes, extra characters, or sudden scene changes.",
+        ]
+        if character_lock:
+            prompt_parts.append("CHARACTER IDENTITY LOCK — sole canonical design; reproduce exactly, without redesign: " + character_lock)
+        prompt_parts.extend([
+            scene_anchor,
+            f"ACTION TO ANIMATE: {action or visual or 'Animate the storyboard pose naturally.'}",
+            f"VISUAL COMPOSITION: {visual or 'Show the storyboard action clearly in the established room.'}",
+            f"BODY MOVEMENT: {body or action or 'Subtle natural movement.'} HAND MOVEMENT: {hands or 'Natural hand movement only when required by the action.'}",
+            f"FACIAL ANIMATION: {expression or 'Subtle readable expression consistent with the action.'}",
+            f"CAMERA: {angle or 'Medium shot'}. {camera or 'Static camera with a gentle push-in only if needed.'} Camera movement must be slow and restrained.",
+            f"SCENE CONTINUITY: {notes or 'End in a physically plausible position that can connect to the next storyboard scene.'}",
+            "Avoid facial distortion, extra fingers, malformed hands, body deformation, flicker, inconsistent clothing, and inconsistent character proportions. No voice-over text or dialogue captions.",
+        ])
+        scene["video_prompt"] = "\n\n".join(prompt_parts)
         previous_scene_state = (
-            f"At the end of Scene {scene_number}, leave the character and props in "
-            f"the state established by this action: {action or visual or 'the described pose'}."
+            f"At the end of Scene {scene_number}, character/props are in this state: "
+            f"{action or visual or 'the described pose'}. The next clip must begin from this state unless its storyboard explicitly describes a transition."
         )
-        for prompt_key in ("image_prompt", "video_prompt"):
-            existing = str(scene.get(prompt_key, "") or "").strip()
-            if existing:
-                locks = ""
-                if "JIKAVERSE VISUAL STYLE LOCK:" not in existing:
-                    locks += style_lock
-                if "MASTER SCENE CONTINUITY LOCK:" not in existing:
-                    locks += location_lock + continuity_lock
-                if "SCENE SPATIAL ANCHOR" not in existing:
-                    locks += scene_anchor + " "
-                if character_lock and "CHARACTER IDENTITY LOCK:" not in existing:
-                    locks += "CHARACTER IDENTITY LOCK: " + character_lock + " "
-                if locks:
-                    scene[prompt_key] = existing + "\n\n" + locks
+
+    data["production_validation"] = validation
 
     quality = safe_dict(data["quality_analysis"])
     quality.setdefault("recommended_revision", "")
@@ -769,6 +807,11 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
         st.subheader("🎬 Google Flow Video Prompts")
         st.info("Setiap prompt dibuat mandiri. Identitas visual, karakter, dan lokasi dikunci untuk seluruh klip.")
         bible = safe_dict(data.get("visual_bible"))
+    # Clean common model-generated noise before locking the visual bible.
+    for _key in ("location", "time_of_day", "background", "lighting", "color_palette", "visual_style"):
+        if isinstance(bible.get(_key), str):
+            bible[_key] = re.sub(r"\b2rina-style\b", "minimalist", bible[_key], flags=re.I)
+            bible[_key] = re.sub(r"\s+", " ", bible[_key]).strip()
         with st.expander("🎨 Visual Bible — Acuan Konsistensi Semua Adegan", expanded=True):
             st.markdown(f"**Gaya visual:** {bible.get('visual_style', 'Animasi 2D minimalis')}")
             st.markdown(f"**Lokasi tetap:** {bible.get('location', '-')}")
@@ -780,6 +823,19 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
             st.write("Satu waktu dan pencahayaan tetap, peta furnitur tetap, arah kamera tidak dibalik, serta posisi karakter berlanjut secara logis antarscene.")
             for rule in safe_list(bible.get("continuity_rules")):
                 st.write(f"• {rule}")
+        validation = safe_dict(data.get("production_validation"))
+        st.markdown("### ✅ Production Validator")
+        checks = [
+            ("Character Lock tersedia", validation.get("character_lock", False)),
+            ("Prompt dibangun ulang dari storyboard", validation.get("storyboard_driven_prompts", False)),
+            ("Visual Bible lengkap", validation.get("fixed_visual_bible", False)),
+            ("Durasi adegan", validation.get("duration_seconds", 0) == data.get("target_duration_seconds", 0)),
+        ]
+        for label, passed in checks:
+            st.write(("✅ " if passed else "⚠️ ") + label)
+        for warning in safe_list(validation.get("warnings")):
+            st.warning(warning)
+        st.caption("Validator memeriksa struktur prompt. Hasil visual akhir tetap perlu diuji di Google Flow.")
         for scene in scenes_data:
             with st.expander(f"Google Flow — Scene {scene.get('scene')}"):
                 st.write(f"Durasi: {scene.get('duration_text', '-')}")
