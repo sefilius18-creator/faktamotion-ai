@@ -49,14 +49,13 @@ with st.sidebar:
     st.divider()
 
     st.subheader("🎨 Pengaturan Visual")
-    visual_style = st.selectbox("Gaya visual", [
-        "Animasi 2D minimalis, karakter sederhana, sinematik",
-        "Kartun 2D lucu dan ekspresif",
-        "Ilustrasi 2D editorial dengan tekstur lembut",
-        "Animasi 3D stylized, bukan fotorealistis",
-        "Anime 2D cinematic",
-        "Motion graphic modern"
-    ])
+    st.selectbox(
+        "Gaya visual JIKAVERSE",
+        ["Animasi 2D minimalis — IDENTITAS CHANNEL"],
+        disabled=True
+    )
+    visual_style = "Animasi 2D minimalis, clean line art, karakter sederhana dan ekspresif, warna pastel hangat, gerakan halus, komposisi bersih. Dilarang berubah menjadi 3D, anime, atau fotorealistis."
+    st.caption("Identitas visual dikunci agar semua video JIKAVERSE konsisten.")
     aspect = st.selectbox("Format video", [
         "Vertikal 9:16", "Horizontal 16:9", "Persegi 1:1"
     ])
@@ -187,6 +186,60 @@ def prepare_production(data, duration):
 
     data["scenes"] = scenes_list
     data["target_duration_seconds"] = duration
+
+    # A single visual bible is shared by every scene in this production.
+    bible = safe_dict(data.get("visual_bible"))
+    bible.setdefault("location", "Satu kamar kerja sederhana yang sama di seluruh adegan")
+    bible.setdefault("time_of_day", "Malam hari")
+    bible.setdefault("background", "Meja kayu, laptop, ponsel, kursi, rak sederhana, dan lampu meja; tata letak tetap")
+    bible.setdefault("lighting", "Pencahayaan pastel hangat dan lembut; boleh berubah intensitas sesuai emosi, tetapi sumber dan nuansa ruang tetap")
+    bible.setdefault("color_palette", "Pastel hangat, krem, beige, abu-abu lembut, navy, aksen warna secukupnya")
+    bible.setdefault("visual_style", "2D minimalis dengan clean line art, bentuk sederhana, ekspresi jelas, tanpa tekstur 3D")
+    bible.setdefault("continuity_rules", [
+        "Gunakan lokasi dan tata letak ruang yang sama pada semua adegan.",
+        "Jangan berpindah ke ruangan lain kecuali cerita benar-benar mengharuskannya.",
+        "Jangan mengubah desain karakter, pakaian, warna, atau proporsi.",
+        "Gerakan kamera sederhana dan halus; hindari fast spin, whip pan, dan zoom ekstrem.",
+        "Jangan menambahkan karakter, objek utama, tulisan, atau logo yang tidak diminta."
+    ])
+    data["visual_bible"] = bible
+
+    style_lock = (
+        "JIKAVERSE VISUAL STYLE LOCK: minimalist 2D animation, clean simple line art, "
+        "warm pastel color palette, flat 2D illustration, expressive readable poses, "
+        "subtle smooth animation. Absolutely no 3D, no photorealism, no anime, "
+        "no style switching. "
+    )
+    location_lock = (
+        f"MASTER LOCATION: {bible.get('location')}. "
+        f"TIME: {bible.get('time_of_day')}. "
+        f"FIXED BACKGROUND: {bible.get('background')}. "
+        f"LIGHTING: {bible.get('lighting')}. "
+        f"COLOR PALETTE: {bible.get('color_palette')}. "
+        "Keep the same room layout, furniture positions, and environment in every scene. "
+    )
+    continuity_lock = (
+        "CONTINUITY: same visual world in every clip; no location jump, no redesign, "
+        "no sudden prop changes, no extra characters. Use only gentle camera moves "
+        "such as static shot, slow push-in, or gentle pan; avoid fast spinning or extreme zoom. "
+    )
+
+    character_lock = " ".join(
+        str(c.get("locked_identity", "")).strip()
+        for c in safe_list(data.get("characters"))
+        if isinstance(c, dict) and str(c.get("locked_identity", "")).strip()
+    )
+
+    for scene in scenes_list:
+        for prompt_key in ("image_prompt", "video_prompt"):
+            existing = str(scene.get(prompt_key, "") or "").strip()
+            if existing:
+                locks = style_lock + location_lock + continuity_lock
+                if character_lock:
+                    locks += "CHARACTER IDENTITY LOCK: " + character_lock + " "
+                if "JIKAVERSE VISUAL STYLE LOCK:" not in existing:
+                    scene[prompt_key] = existing + "\\n\\n" + locks
+
     quality = safe_dict(data["quality_analysis"])
     quality.setdefault("recommended_revision", "")
     quality.setdefault("scene_analysis", [])
@@ -228,6 +281,29 @@ TARGET DURATION: {duration_text} ({duration} seconds)
 EXACT SCENE COUNT: {scene_count}
 VISUAL STYLE: {style}
 ASPECT RATIO: {aspect_ratio}
+
+JIKAVERSE BRAND LOCK — NON-NEGOTIABLE:
+The channel's permanent visual identity is MINIMALIST 2D ANIMATION.
+Use clean line art, simple shapes, warm pastel colors, expressive faces,
+flat 2D illustration, and subtle smooth movement.
+Never use 3D, photorealism, anime, mixed styles, or style changes.
+Create ONE master location for this story (for this topic, a simple cozy
+workspace/bedroom is preferred). Define its exact layout, furniture,
+background objects, time of day, lighting, and color palette in visual_bible.
+Every scene must remain in this same location with the same layout and props.
+Only change framing, character pose, expression, and small story-relevant actions.
+Do not switch between desk, sofa, kitchen, outdoor, or another room unless
+the story explicitly requires it.
+
+CAMERA RULES:
+Prefer static shot, gentle pan, or slow push-in. Avoid fast spin,
+whip pan, extreme zoom, sudden cuts, and physically impossible movement.
+
+LANGUAGE REGISTER LOCK:
+Preserve the user's chosen conversational register throughout narration
+and recommended_revision. If the style is casual and uses "lu", "gue",
+or "nggak", do not silently change it to formal "kamu/Anda".
+Keep pronouns and slang consistent from beginning to end.
 
 FACTUALITY:
 Use natural Indonesian. Do not invent scientific, medical, historical,
@@ -290,18 +366,27 @@ Natural Indonesian voice-over pacing. Total scene duration approximately
 {duration} seconds. Exactly {scene_count} scenes.
 
 IMAGE PROMPTS:
-English. Include locked identity, location, background, lighting,
-composition, camera angle, style, aspect ratio. No text, subtitles,
-watermarks, or random extra characters.
+English. Every prompt MUST independently include the complete locked
+character identity (when the character appears), exact master location,
+fixed background/layout, time of day, lighting, color palette,
+composition, camera angle, minimalist 2D style, and aspect ratio.
+No text, subtitles, watermarks, or random extra characters.
 
 GOOGLE FLOW:
-English, self-contained coherent clip prompts. Specify duration, action,
-identity, camera direction, and continuity. Do not depend on prior prompts.
+English, self-contained prompts for separate clips. Every prompt MUST
+repeat the full character identity (when present) and the complete master
+location/background/time/style lock. Include exact action, body and hand
+movement, facial expression, gentle camera direction, lighting, atmosphere,
+duration, and continuity. Never write "same as previous scene"; each prompt
+must stand alone. No voice-over text inside the video prompt.
 
 Return valid JSON only, no markdown, with this structure:
 {{
  "title":"","hook":"","selected_hook":"","category":"",
  "duration":"{duration_text}","caption":"","hashtags":[],
+ "visual_bible":{{"location":"","time_of_day":"","background":"",
+   "lighting":"","color_palette":"","visual_style":"",
+   "continuity_rules":[]}},
  "hook_options":[{{"text":"","technique":"","score":0,"reason":""}}],
  "quality_analysis":{{
    "overall_score":0,"hook_strength":0,"curiosity":0,
@@ -454,8 +539,17 @@ if data:
             for item in safe_list(quality.get("improvements")):
                 st.write(f"• {item}")
             st.markdown("### 📉 Risiko Retensi")
-            for item in safe_list(quality.get("retention_risks")):
-                st.write(f"• {item}")
+            for index, item in enumerate(safe_list(quality.get("retention_risks")), 1):
+                if isinstance(item, dict):
+                    scene_no = item.get("scene_number", item.get("scene", "-"))
+                    risk = item.get("risk", item.get("retention_risk", ""))
+                    mitigation = item.get("mitigation", item.get("improvement", ""))
+                    st.markdown(f"**Risiko {index} — Adegan {scene_no}**")
+                    st.write(risk or "Risiko belum dijelaskan.")
+                    if mitigation:
+                        st.caption(f"Mitigasi: {mitigation}")
+                else:
+                    st.write(f"• {item}")
 
         st.divider()
         st.markdown("### 🔍 Analisis Setiap Adegan")
@@ -514,6 +608,8 @@ RETENTION RISKS:
 
 Write the complete improved narration in natural Indonesian.
 Start with the selected hook exactly. Preserve the topic and message.
+Preserve the original speaking register and pronouns. If the original
+uses "lu/gue/nggak", keep that style; do not switch to "kamu/Anda".
 Improve weak sections and transitions. Create a memorable ending.
 Fit target duration. Do not invent facts. No commentary, labels, or notes.
 """
@@ -624,7 +720,15 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
     # 8. GOOGLE FLOW
     with tabs[7]:
         st.subheader("🎬 Google Flow Video Prompts")
-        st.info("Setiap prompt dibuat mandiri untuk digunakan sebagai klip terpisah.")
+        st.info("Setiap prompt dibuat mandiri. Identitas visual, karakter, dan lokasi dikunci untuk seluruh klip.")
+        bible = safe_dict(data.get("visual_bible"))
+        with st.expander("🎨 Visual Bible — Acuan Konsistensi Semua Adegan", expanded=True):
+            st.markdown(f"**Gaya visual:** {bible.get('visual_style', 'Animasi 2D minimalis')}")
+            st.markdown(f"**Lokasi tetap:** {bible.get('location', '-')}")
+            st.markdown(f"**Waktu:** {bible.get('time_of_day', '-')}")
+            st.markdown(f"**Latar tetap:** {bible.get('background', '-')}")
+            st.markdown(f"**Pencahayaan:** {bible.get('lighting', '-')}")
+            st.markdown(f"**Palet warna:** {bible.get('color_palette', '-')}")
         for scene in scenes_data:
             with st.expander(f"Google Flow — Scene {scene.get('scene')}"):
                 st.write(f"Durasi: {scene.get('duration_text', '-')}")
@@ -649,7 +753,7 @@ Fit target duration. Do not invent facts. No commentary, labels, or notes.
             file_name="faktamotion_full_production.json",
             mime="application/json", use_container_width=True
         )
-        st.success("Paket mencakup hook, analisis, karakter, storyboard, motion direction, image prompts, dan video prompts.")
+        st.success("Paket mencakup hook, analisis, Visual Bible, karakter, storyboard, motion direction, image prompts, dan video prompts.")
         st.download_button(
             "⬇️ Download Narration TXT", data.get("narration", ""),
             file_name="faktamotion_narration.txt", mime="text/plain",
